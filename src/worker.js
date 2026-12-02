@@ -1,7 +1,7 @@
-// JR Intermediações v38
+// JR Intermediações v39
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v38';
+const VERSION = 'v39';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -271,7 +271,7 @@ function render(){
   pintaCot();
  hist();calc();listaCambio();
 }
-function pintaCot(){var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(ct){var pc=ct.p;$('cot').innerHTML='<span>Dólar hoje</span><b>R$ '+F4.format(ct.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲ ':'▼ ')+F2.format(Math.abs(pc))+'%</span>':'')+'<small>atualizado '+new Date(ct.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>'}
+function pintaCot(){var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(ct){var pc=ct.p;$('cot').innerHTML='<span>'+(ct.usdt?'Dólar (USDT, 24h)':'Dólar hoje')+'</span><b>R$ '+F4.format(ct.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲ ':'▼ ')+F2.format(Math.abs(pc))+'%</span>':'')+(ct.fechado?'<small>mercado fechado ·</small>':'')+'<small>atualizado '+new Date(ct.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>'}
 }
 var MR=0;
 function modoR(m){MR=m;$('r-add').classList.toggle('on',!m);$('r-sub').classList.toggle('on',!!m);$('r-btn').textContent=m?'Retirar':'Salvar'}
@@ -348,7 +348,7 @@ function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
 var POLL=0;function atualizar(){if(document.hidden||POLL)return;POLL=1;fetch('/api/dados',{cache:'no-store'}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j&&!j.erro){D=j;render()}}).catch(function(){}).then(function(){POLL=0})}
 setInterval(atualizar,5000);
-var CP=0;function atCot(){if(document.hidden||CP)return;CP=1;fetch('/cotacao',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.usd_brl){D.cotacao={v:j.usd_brl,p:j.variacao,at:j.at};pintaCot()}}).catch(function(){}).then(function(){CP=0})}
+var CP=0;function atCot(){if(document.hidden||CP)return;CP=1;fetch('/cotacao',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.usd_brl){D.cotacao={v:j.usd_brl,p:j.variacao,at:j.at,usdt:j.usdt,fechado:j.fechado};pintaCot()}}).catch(function(){}).then(function(){CP=0})}
 setInterval(atCot,2000);document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
 permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-ate').value=ymd(new Date());carregar();
 `;
@@ -439,20 +439,30 @@ async function cotacao() {
       const q = await r.json();
       return { v: Number(q.lastPrice), p: Number(q.priceChangePercent), at: new Date(Number(q.closeTime) || Date.now()).toISOString() };
     }],
+    ['mercadobitcoin', async () => {
+      const r = await fetch('https://www.mercadobitcoin.net/api/USDT/ticker/', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const t = (await r.json()).ticker;
+      return { v: Number(t.last), p: Number(t.open) ? (Number(t.last) / Number(t.open) - 1) * 100 : null, at: new Date(Number(t.date) * 1000 || Date.now()).toISOString() };
+    }],
     ['er-api', async () => {
       const r = await fetch('https://open.er-api.com/v6/latest/USD', { headers: UA });
       const j = await r.json();
       return { v: Number(j.rates.BRL), p: null, at: new Date().toISOString() };
     }],
   ];
+  let parada = null;
   for (const [nome, fn] of fontes) {
     if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
     try {
       const q = await Promise.race([fn(), tm(2500)]);
-      if (q && q.v > 0) { COT = { ...q, t: Date.now(), src: nome }; return COT; }
-      throw new Error('vazio');
+      if (!(q && q.v > 0)) throw new Error('vazio');
+      const velha = (nome === 'yahoo' || nome === 'awesome') && Date.now() - new Date(q.at).getTime() > 10 * 60000;
+      if (velha) { if (!parada) parada = { ...q, src: nome }; continue; }
+      COT = { ...q, t: Date.now(), src: nome, usdt: nome === 'binance' || nome === 'mercadobitcoin' }; return COT;
     } catch (e) { COT_BAD[nome] = Date.now(); }
   }
+  if (parada) { COT = { ...parada, t: Date.now(), fechado: true }; return COT; }
   return COT;
 }
 
@@ -498,7 +508,7 @@ async function api(req, env, path, me) {
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
     const meOut = { ...me, fid: myf };
     const ct = await cotacao();
-    return json({ me: meOut, como, cotacao: ct.v ? { v: ct.v, p: ct.p, at: ct.at } : null, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
+    return json({ me: meOut, como, cotacao: ct.v ? { v: ct.v, p: ct.p, at: ct.at, usdt: !!ct.usdt, fechado: !!ct.fechado } : null, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
@@ -692,7 +702,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
     }
 
-    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { usd_brl: ct.v, variacao: ct.p, at: ct.at, fonte: ct.src } : { erro: 'indisponível' }); }
+    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { usd_brl: ct.v, variacao: ct.p, at: ct.at, fonte: ct.src, usdt: !!ct.usdt, fechado: !!ct.fechado } : { erro: 'indisponível' }); }
     const me = await usuarioAtual(req, env);
     if (url.pathname.startsWith('/api/')) {
       if (!me) return json({ erro: 'login' }, 401);
