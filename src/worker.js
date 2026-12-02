@@ -1,7 +1,7 @@
-// JR Intermediações v43
+// JR Intermediações v44
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v43';
+const VERSION = 'v44';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -428,6 +428,16 @@ async function cotacao() {
   const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
   const UA = { 'user-agent': 'Mozilla/5.0 (compatible; JR-Intermediacoes/1.0)', accept: 'application/json' };
   const fontes = [
+    ['stooq', async () => {
+      const r = await fetch('https://stooq.com/q/l/?s=usdbrl&f=sd2t2ohlc&h&e=csv', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const ln = (await r.text()).trim().split(/\r?\n/);
+      const c = ln[1].split(','); // Symbol,Date,Time,Open,High,Low,Close
+      const v = Number(c[6]), o = Number(c[3]);
+      if (!(v > 0)) throw new Error('sem preço');
+      const at = new Date(c[1] + 'T' + c[2] + 'Z');
+      return { v, p: o ? (v / o - 1) * 100 : null, at: isNaN(at) ? new Date().toISOString() : at.toISOString() };
+    }],
     ['yahoo', async () => {
       let r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1m&range=1d', { headers: UA });
       if (!r.ok) r = await fetch('https://query2.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1m&range=1d', { headers: UA });
@@ -487,7 +497,7 @@ async function cotacao() {
     }
     return null;
   };
-  const [com, usdt] = await Promise.all([tenta(['yahoo', 'awesome', 'er-api']), tenta(['binance-vision', 'mb-v4', 'mercadobitcoin', 'binance', 'coinbase'])]);
+  const [com, usdt] = await Promise.all([tenta(['stooq', 'yahoo', 'awesome', 'er-api']), tenta(['binance-vision', 'mb-v4', 'mercadobitcoin', 'binance', 'coinbase'])]);
   if (com) { com.fechado = com.src !== 'er-api' && Date.now() - new Date(com.at).getTime() > 10 * 60000; COT.com = com; }
   if (usdt) COT.usdt = usdt;
   COT.t = Date.now(); COT.v = (COT.com || COT.usdt || {}).v || null;
