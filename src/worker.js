@@ -1,7 +1,7 @@
-// JR Intermediações v14
+// JR Intermediações v15
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v14';
+const VERSION = 'v15';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -74,6 +74,12 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .cf-tot{flex:1;min-width:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent)}
 .cf-tot small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
 .cf-bot .btn{width:auto;margin:0;padding:12px 18px;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--muted);padding:6px 14px;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--accent);color:#04201d;font-weight:700}.seg button.on.sai{background:#e3b341;color:#2d1f10}
+.cf-row.sai{grid-template-columns:1.6fr 1fr}.cf-tot.sai{color:#e3b341}
+.tbl .pend{color:#e3b341;font-style:italic}.tbl .rec{color:var(--danger)}.tbl tr.dim td{opacity:.75}
+.aprov{border-color:#5a4416}.aprov .row .acts .ok{color:var(--accent)}
 .filtro{display:flex;gap:8px;align-items:center;margin-bottom:12px}.filtro input{flex:1}
 .muted{color:var(--muted);font-size:14px}
 .h{font-weight:700;margin-bottom:4px}
@@ -130,6 +136,10 @@ function render(){
  if(!todos()&&D.me.id){$('c-func').value=D.me.id;$('e-func').value=D.me.id}
  if(D.me.admin){var xh='';D.fechamentos.forEach(function(x){var r=JSON.parse(x.resumo||'{}');xh+='<div class="row"><div><div class="t">'+dt(x.criado)+'</div><div class="s">'+r.qtd+' lançamento(s) · recebido '+usd(r.usd)+' · pago '+brl(r.reais)+' · entregue '+usd(r.entregue)+'</div><div class="s">'+(r.funcs||[]).map(function(f){return esc(f.nome)+': '+usd(f.saldo)}).join(' · ')+'</div></div></div>'});$('lista-fech').innerHTML=xh||'<div class="muted">Nenhum fechamento ainda.</div>'}
  if(D.me.admin){var fh='';D.funcionarios.forEach(function(f){var ps=[];PERMS.forEach(function(p){if(f[p[0]])ps.push(p[1].split(' (')[0])});fh+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+(f.usuario?'Usuário: '+esc(f.usuario):'Sem acesso ao sistema')+' · saldo '+usd(f.saldo)+'</div>'+(ps.length?'<div class="s">'+esc(ps.join(' · '))+'</div>':'')+'</div><div class="acts">'+(f.usuario&&f.id!==D.me.id?'<button class="edit as" onclick="entrarComo('+f.id+')">Entrar</button>':'')+'<button class="edit" onclick="editFunc('+f.id+')">Editar</button><button class="del" onclick="delFunc('+f.id+')">Excluir</button></div></div>'});$('lista-func').innerHTML=fh||'<div class="muted">Nenhum funcionário ainda.</div>'}
+  var pend=D.entregas.filter(function(e){return e.status==='pendente'}),ph='';
+ pend.forEach(function(e){ph+='<div class="row"><div><div class="t">'+esc(nomeF(e.funcionario_id))+' · '+usd(e.usd)+'</div><div class="s">'+(e.tipo==='saida'?'Saída':'Entrega')+(e.obs?' · '+esc(e.obs):'')+' · '+dt(e.criado)+'</div></div>'+(D.me.admin?'<div class="acts"><button class="edit ok" onclick="decidir('+e.id+',1)">Aceitar</button><button class="del" onclick="decidir('+e.id+',0)">Recusar</button></div>':'')+'</div>'});
+ $('aprov').style.display=pend.length?'':'none';$('aprov-lista').innerHTML=ph;
+ document.querySelector('nav [data-t=saldos]').textContent='Saldos'+(D.me.admin&&pend.length?' ('+pend.length+')':'');
  hist();calc();listaCambio();
 }
 function verF(id){HF=id;hist()}
@@ -137,35 +147,45 @@ function hist(){
  if(!todos())HF=D.me.id;
  var f=HF,L=[],ex=pode('p_excluir');
  if(todos()){var ch='<button class="'+(f?'':'on')+'" onclick="verF(null)">Todos</button>';D.funcionarios.forEach(function(x){ch+='<button class="'+(f===x.id?'on':'')+'" onclick="verF('+x.id+')">'+esc(x.nome)+'</button>'});$('h-chips').innerHTML=ch}else $('h-chips').innerHTML='';
- var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if(!f||c.funcionario_id===f){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if(!f||e.funcionario_id===f)en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
+ var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if(!f||c.funcionario_id===f){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&eok(e))en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
  $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat"><span>Lançamentos no mês</span><b>'+qc+'</b></div><div class="stat"><span>Recebido no mês</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Entregue ao dono</span><b>'+usd(en)+'</b></div>';
  D.cambios.forEach(function(c){if(!f||c.funcionario_id===f)L.push({k:'c',x:c})});
  D.entregas.forEach(function(e){if(!f||e.funcionario_id===f)L.push({k:'e',x:e})});
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
  var h='',mf=todos()&&!f;L.forEach(function(i){var x=i.x,d=new Date(x.criado),q=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>',sub=mf?esc(nomeF(x.funcionario_id)):'';sub=sub?'<span class="sm">'+sub+'</span>':'';
   if(i.k==='c'){h+='<tr><td>'+q+'</td><td class="nm">'+esc(x.cliente||'Sem nome')+sub+'</td><td class="n">'+F4.format(x.cotacao)+'</td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
-  else{h+='<tr><td>'+q+'</td><td class="nm ent">Entrega'+(x.obs&&x.obs!=='Entregou ao dono'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
+  else{h+='<tr><td>'+q+'</td><td class="nm ent">'+(x.tipo==='saida'?'Saída':'Entrega')+(x.obs&&x.obs!=='Entregou ao dono'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+stTag(x)+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento.</div>';
 }
+function eok(e){return !e.status||e.status==='ok'}
+function stTag(e){return e.status==='pendente'?'<span class="sm pend">aguardando aprovação</span>':e.status==='recusada'?'<span class="sm rec">recusada</span>':''}
+function decidir(id,a){api('POST','entrega/'+id+'/'+(a?'aprovar':'recusar')).then(function(){msg(a?'Aceita':'Recusada');carregar()})}
 function por(x){if(x.criado_por==null||x.criado_por===x.funcionario_id)return '';return ' · lançado por '+esc(x.criado_por===0?'Administrador':nomeF(x.criado_por))}
 function fecharMes(){if(!confirm('Fechar o mês agora? Os lançamentos serão limpos e os saldos continuam.'))return;api('POST','fechar').then(function(){msg('Mês fechado');carregar()})}
 function apagarTudo(){var t=prompt('Isso apaga TODOS os lançamentos, fechamentos e saldos. Digite APAGAR para confirmar.');if(t===null)return;if(t.trim().toUpperCase()!=='APAGAR')return alert('Nada foi apagado');api('POST','apagar-tudo',{confirmar:'APAGAR'}).then(function(){msg('Tudo apagado');carregar()})}
 function ymd(d){d=new Date(d);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function abrirCal(el){try{el.showPicker&&el.showPicker()}catch(e){}}
 function diaHoje(){$('c-dia').value=ymd(new Date());listaCambio()}
 function diaTodos(){$('c-dia').value='';listaCambio()}
 function listaCambio(){
  var dia=$('c-dia').value,f=$('c-func').value?parseInt($('c-func').value):null,u=0,r=0,n=0,h='',ex=pode('p_excluir');
- D.cambios.forEach(function(c){if(f&&c.funcionario_id!==f)return;if(dia&&ymd(c.criado)!==dia)return;n++;u+=c.usd;r+=c.reais;
-  h+='<tr><td class="nm">'+esc(c.cliente||'Sem nome')+'</td><td class="n">'+F4.format(c.cotacao)+'</td><td class="n">'+F2.format(c.usd)+'</td><td class="n">'+F2.format(c.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'});
+ var L=[];D.cambios.forEach(function(c){if(f&&c.funcionario_id!==f)return;if(dia&&ymd(c.criado)!==dia)return;L.push({k:'c',x:c})});
+ D.entregas.forEach(function(e){if(f&&e.funcionario_id!==f)return;if(dia&&ymd(e.criado)!==dia)return;L.push({k:'e',x:e})});
+ L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
+ L.forEach(function(i){var c=i.x;n++;
+  if(i.k==='c'){u+=c.usd;r+=c.reais;h+='<tr><td class="nm">'+esc(c.cliente||'Sem nome')+'</td><td class="n">'+F4.format(c.cotacao)+'</td><td class="n">'+F2.format(c.usd)+'</td><td class="n">'+F2.format(c.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
+  else{if(eok(c))u-=c.usd;h+='<tr'+(eok(c)?'':' class="dim"')+'><td class="nm ent">'+(c.tipo==='saida'?'Saída':'Entrega')+(c.obs&&c.obs!=='Entregou ao dono'?'<span class="sm">'+esc(c.obs)+'</span>':'')+stTag(c)+'</td><td class="n"></td><td class="n ent">−'+F2.format(c.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody><tfoot><tr><td>Total</td><td></td><td class="n">'+F2.format(u)+'</td><td class="n">'+F2.format(r)+'</td>'+(ex?'<td></td>':'')+'</tr></tfoot></table></div>';
  $('c-tot').innerHTML='<div class="stat"><span>Total em dólar</span><b>'+usd(u)+'</b></div><div class="stat"><span>Total em reais</span><b>'+brl(r)+'</b></div><div class="stat"><span>Lançamentos</span><b>'+n+'</b></div>';
  var nm=f?nomeF(f):(todos()?'todos os funcionários':'');
  $('c-titulo').textContent='Lançamentos'+(nm?' de '+nm:'')+(dia?' em '+dia.split('-').reverse().join('/'):' (todas as datas)');
  $('c-lista').innerHTML=h||'<div class="muted">Nenhum lançamento'+(dia?' nesta data':'')+'.</div>';
 }
-function calc(){var r=Math.round(num($('c-cot').value)*num($('c-usd').value)*100)/100;$('c-total').innerHTML='<small>Total em reais</small>'+brl(r)}
-function salvarCambio(ev){ev.preventDefault();var f=$('c-func').value,cot=num($('c-cot').value),u=num($('c-usd').value);if(!f)return alert('Escolha o funcionário');if(cot<=0||u<=0)return alert('Preencha a taxa e o valor em dólar');api('POST','cambio',{funcionario_id:parseInt(f),cliente:$('c-cli').value.trim(),cotacao:cot,usd:u}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Salvo');carregar()})}
+function calc(){var u=num($('c-usd').value);if(MODO==='sai'){$('c-total').innerHTML='<small>Saída em dólar</small>−'+usd(u);return}var r=Math.round(num($('c-cot').value)*u*100)/100;$('c-total').innerHTML='<small>Total em reais</small>'+brl(r)}
+var MODO='ent';
+function modo(m){MODO=m;var s=m==='sai';$('m-ent').classList.toggle('on',!s);$('m-sai').classList.toggle('on',s);$('c-cot-box').style.display=s?'none':'';$('c-row').classList.toggle('sai',s);$('c-total').classList.toggle('sai',s);$('c-cli-l').textContent=s?'Motivo':'Cliente';$('c-cli').placeholder=s?'Ex: pagamento, despesa':'Nome';$('c-btn').textContent=s?'Salvar saída':'Salvar lançamento';calc()}
+function salvarCambio(ev){ev.preventDefault();var f=$('c-func').value,cot=num($('c-cot').value),u=num($('c-usd').value);if(!f)return alert('Escolha o funcionário');if(MODO==='sai'){if(u<=0)return alert('Informe o valor da saída em dólar');return api('POST','saida',{funcionario_id:parseInt(f),usd:u,obs:$('c-cli').value.trim()}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Saída salva');carregar()})}if(cot<=0||u<=0)return alert('Preencha a taxa e o valor em dólar');api('POST','cambio',{funcionario_id:parseInt(f),cliente:$('c-cli').value.trim(),cotacao:cot,usd:u}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Salvo');carregar()})}
 function salvarEntrega(ev){ev.preventDefault();var f=$('e-func').value,u=num($('e-usd').value);if(!f)return alert('Escolha o funcionário');if(u<=0)return alert('Informe o valor entregue');api('POST','entrega',{funcionario_id:parseInt(f),usd:u,obs:$('e-obs').value.trim()}).then(function(){$('e-usd').value='';$('e-obs').value='';msg('Entrega registrada');carregar()})}
 function tudo(){var f=parseInt($('e-func').value);D.funcionarios.forEach(function(x){if(x.id===f)$('e-usd').value=F2.format(x.saldo)})}
 function permsForm(){var h='';PERMS.forEach(function(p){h+='<label class="ck"><input type="checkbox" id="f-'+p[0]+'">'+p[1]+'</label>'});$('f-perms').innerHTML=h}
@@ -183,8 +203,8 @@ const APP = HEAD
  + '<div class="banner" id="banner" style="display:none"></div><header><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="who" id="who"></div></header>'
  + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="entrega" onclick="tab(\'entrega\')">Entrega ao dono</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
- + '<section id="t-saldos" class="on"><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
- + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><span class="h">Novo lançamento</span><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row"><div><label for="c-cli">Cliente</label><input id="c-cli" placeholder="Nome"></div><div><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
+ + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
+ + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()" onclick="abrirCal(this)"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><div class="seg"><button type="button" id="m-ent" class="on" onclick="modo(\'ent\')">Entrada</button><button type="button" id="m-sai" class="sai" onclick="modo(\'sai\')">Saída</button></div><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row" id="c-row"><div><label for="c-cli" id="c-cli-l">Cliente</label><input id="c-cli" placeholder="Nome"></div><div id="c-cot-box"><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn" id="c-btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
  + '<section id="t-entrega"><form class="card" onsubmit="salvarEntrega(event)"><div id="e-func-box"><label>Funcionário</label><select id="e-func"></select></div><label>Dólares entregues ao dono</label><div class="inline"><input id="e-usd" inputmode="decimal" placeholder="Valor"><button type="button" class="btn sm ghost" onclick="tudo()">Tudo</button></div><label>Observação</label><input id="e-obs" placeholder="Opcional"><button class="btn">Registrar entrega</button></form></section>'
  + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os lançamentos, entregas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
  + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
@@ -201,6 +221,8 @@ async function init(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS fechamentos (id INTEGER PRIMARY KEY AUTOINCREMENT, resumo TEXT NOT NULL, criado_por INTEGER, criado TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, funcionario_id INTEGER NOT NULL, expira TEXT NOT NULL)'),
   ]);
+  try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN tipo TEXT DEFAULT 'entrega'").run(); } catch (e) {}
+  try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN status TEXT DEFAULT 'ok'").run(); } catch (e) {}
   ready = true;
 }
 
@@ -245,7 +267,7 @@ async function api(req, env, path, me) {
     const so = vt(me) ? '' : ' WHERE f.id=' + me.id;
     const so2 = vt(me) ? '' : ' WHERE funcionario_id=' + me.id;
     const f = await env.DB.prepare(`SELECT f.id, f.nome, ${me.admin ? 'f.usuario, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos,' : ''}
-      f.saldo_inicial, f.saldo_inicial + COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id),0) AS saldo,
+      f.saldo_inicial, f.saldo_inicial + COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id AND COALESCE(status,'ok')='ok'),0) AS saldo,
       COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
       (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd
       FROM funcionarios f${so} ORDER BY f.nome`).all();
@@ -278,6 +300,23 @@ async function api(req, env, path, me) {
     return json({ ok: true });
   }
 
+  if (m === 'POST' && path === 'saida') {
+    if (!(me.admin || me.p_cambio || me.p_entrega)) return negado();
+    const fid = alvo(parseInt(body.funcionario_id)), u = Number(body.usd);
+    if (!fid || !(u > 0)) return json({ erro: 'Dados inválidos' });
+    if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
+    await env.DB.prepare("INSERT INTO entregas (funcionario_id, usd, obs, tipo, status, criado_por, criado) VALUES (?, ?, ?, 'saida', ?, ?, ?)")
+      .bind(fid, r2(u), String(body.obs || '').trim(), me.admin ? 'ok' : 'pendente', me.id, now).run();
+    return json({ ok: true });
+  }
+
+  const ap = path.match(/^entrega\/(\d+)\/(aprovar|recusar)$/);
+  if (m === 'POST' && ap) {
+    if (!me.admin) return negado();
+    await env.DB.prepare("UPDATE entregas SET status=? WHERE id=? AND status='pendente'").bind(ap[2] === 'aprovar' ? 'ok' : 'recusada', parseInt(ap[1])).run();
+    return json({ ok: true });
+  }
+
   const del = path.match(/^(cambio|entrega)\/(\d+)$/);
   if (m === 'DELETE' && del) {
     if (!(me.admin || me.p_excluir)) return negado();
@@ -296,7 +335,7 @@ async function api(req, env, path, me) {
     const fs = (await env.DB.prepare(`SELECT f.id, f.nome, f.saldo_inicial,
       COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) AS usd,
       COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
-      COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id),0) AS entregue,
+      COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id AND COALESCE(status,'ok')='ok'),0) AS entregue,
       (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd FROM funcionarios f ORDER BY f.nome`).all()).results;
     const funcs = fs.map(x => ({ id: x.id, nome: x.nome, saldo_anterior: r2(x.saldo_inicial), usd: r2(x.usd), reais: r2(x.reais), entregue: r2(x.entregue), qtd: x.qtd, saldo: r2(x.saldo_inicial + x.usd - x.entregue) }));
     const soma = (k) => r2(funcs.reduce((a, x) => a + x[k], 0));
@@ -304,7 +343,7 @@ async function api(req, env, path, me) {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO fechamentos (resumo, criado_por, criado) VALUES (?, ?, ?)').bind(JSON.stringify(resumo), me.id, now),
       ...funcs.map(x => env.DB.prepare('UPDATE funcionarios SET saldo_inicial=? WHERE id=?').bind(x.saldo, x.id)),
-      env.DB.prepare('DELETE FROM cambios'), env.DB.prepare('DELETE FROM entregas'),
+      env.DB.prepare('DELETE FROM cambios'), env.DB.prepare("DELETE FROM entregas WHERE COALESCE(status,'ok')<>'pendente'"),
     ]);
     return json({ ok: true });
   }
