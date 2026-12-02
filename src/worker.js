@@ -1,7 +1,7 @@
-// JR Intermediações v45
+// JR Intermediações v46
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v45';
+const VERSION = 'v46';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -503,6 +503,7 @@ async function cotacao() {
         const q = await Promise.race([fn(), tm(nome === 'stooq' ? 5000 : 2500)]);
         if (!(q && q.v > 0)) throw new Error('vazio');
         if ((nome === 'yahoo' || nome === 'awesome') && Date.now() - new Date(q.at).getTime() > 10 * 60000) { if (!velho) velho = { ...q, src: nome }; continue; }
+        if (q.p == null && velho && velho.p != null) { const pc = velho.v / (1 + velho.p / 100); q.p = (q.v / pc - 1) * 100; }
         return { ...q, src: nome };
       } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
     }
