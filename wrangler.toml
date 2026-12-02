@@ -9,3 +9,6 @@ preview_urls = false
 binding = "DB"
 database_name = "jr-intermediacoes"
 database_id = "7afa8f0e-bac4-42fa-a615-beba7108d0eb"
+
+[assets]
+directory = "./public"
