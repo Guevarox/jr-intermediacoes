@@ -1,7 +1,7 @@
-// JR Intermediações v35
+// JR Intermediações v36
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v35';
+const VERSION = 'v36';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -39,6 +39,8 @@ section{display:none}section.on{display:block}
 .stat b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tbl tr.lk{cursor:pointer}.tbl tr.lk:hover td{background:rgba(255,255,255,.03)}
 #c-cli,#e-obs,#f-nome,#r-obs{text-transform:uppercase}#c-cli::placeholder,#e-obs::placeholder,#f-nome::placeholder{text-transform:none}
+.cot{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:rgba(11,42,39,.75);border-bottom:1px solid rgba(50,188,173,.25);font-size:14px;color:#9fe3da;font-variant-numeric:tabular-nums}
+.cot b{color:#fff;font-size:17px}.cot .up{color:#4ade80}.cot .dn{color:#ff7a70}.cot small{color:#7a8c94;font-size:12px}
 .ver{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
@@ -266,6 +268,7 @@ function render(){
  $('aprov').style.display=pend.length?'':'none';$('aprov-lista').innerHTML=ph;
  document.querySelector('nav [data-t=saldos]').textContent='Saldos'+(D.me.admin&&pend.length?' ('+pend.length+')':'');
   if(D.me.admin)extrato();$('r-disp').textContent=brl(D.reais_disp||0);$('c-disp').style.display=D.me.admin?'':'none';if(D.me.admin)$('c-disp').innerHTML='Reais disponíveis: <b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b>';
+  var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(ct){var pc=ct.p;$('cot').innerHTML='<span>Dólar hoje</span><b>R$ '+F4.format(ct.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲ ':'▼ ')+F2.format(Math.abs(pc))+'%</span>':'')+'<small>atualizado '+new Date(ct.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</small>'}
  hist();calc();listaCambio();
 }
 var MR=0;
@@ -348,7 +351,7 @@ permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-a
 
 const APP = HEAD
  + '<div class="banner" id="banner" style="display:none"></div><header><div class="tt"><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="tag">Import &amp; Export</div></div><div class="who" id="who"></div></header>'
- + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="reais" onclick="tab(\'reais\')">Reais</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
+ + '<div class="cot" id="cot" style="display:none"></div><nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="reais" onclick="tab(\'reais\')">Reais</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Saldo de cada funcionário</div><div id="lista-saldos"></div></div></section>'
  + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()" onclick="abrirCal(this)"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="disp" id="c-disp"></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><div class="seg"><button type="button" id="m-ent" class="on" onclick="modo(\'ent\')">Entrada</button><button type="button" id="m-sai" class="sai" onclick="modo(\'sai\')">Saída</button></div><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row" id="c-row"><div><label for="c-cli" id="c-cli-l">Cliente</label><input id="c-cli" placeholder="Nome"></div><div id="c-cot-box"><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn" id="c-btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
@@ -407,6 +410,23 @@ const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
+let COT = { v: null, p: null, t: 0, at: null };
+async function cotacao() {
+  if (COT.v && Date.now() - COT.t < 30000) return COT;
+  const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
+  try {
+    const r = await Promise.race([fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { headers: { 'user-agent': 'jr-intermediacoes' } }), tm(3000)]);
+    const j = await r.json(); const q = j && j.USDBRL;
+    if (q && Number(q.bid) > 0) { COT = { v: Number(q.bid), p: Number(q.pctChange), t: Date.now(), at: new Date(Number(q.timestamp) * 1000 || Date.now()).toISOString() }; return COT; }
+  } catch (e) {}
+  try {
+    const r = await Promise.race([fetch('https://open.er-api.com/v6/latest/USD'), tm(3000)]);
+    const j = await r.json();
+    if (j && j.rates && j.rates.BRL) { COT = { v: Number(j.rates.BRL), p: null, t: Date.now(), at: new Date().toISOString() }; return COT; }
+  } catch (e) {}
+  return COT;
+}
+
 async function meuFid(env, me) {
   if (me.id) return me.id;
   let r = await env.DB.prepare("SELECT id FROM funcionarios WHERE admin=1 ORDER BY id LIMIT 1").first();
@@ -448,7 +468,8 @@ async function api(req, env, path, me) {
     const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
     const meOut = { ...me, fid: myf };
-    return json({ me: meOut, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
+    const ct = await cotacao();
+    return json({ me: meOut, como, cotacao: ct.v ? { v: ct.v, p: ct.p, at: ct.at } : null, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
@@ -642,6 +663,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
     }
 
+    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { usd_brl: ct.v, variacao: ct.p, at: ct.at } : { erro: 'indisponível' }); }
     const me = await usuarioAtual(req, env);
     if (url.pathname.startsWith('/api/')) {
       if (!me) return json({ erro: 'login' }, 401);
