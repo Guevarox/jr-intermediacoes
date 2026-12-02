@@ -1,7 +1,7 @@
-// JR Intermediações v41
+// JR Intermediações v42
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v41';
+const VERSION = 'v42';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -429,11 +429,15 @@ async function cotacao() {
   const UA = { 'user-agent': 'Mozilla/5.0 (compatible; JR-Intermediacoes/1.0)', accept: 'application/json' };
   const fontes = [
     ['yahoo', async () => {
-      const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1m&range=1d', { headers: UA });
+      let r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1m&range=1d', { headers: UA });
+      if (!r.ok) r = await fetch('https://query2.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1m&range=1d', { headers: UA });
       if (!r.ok) throw new Error('http ' + r.status);
-      const m = (await r.json()).chart.result[0].meta;
-      const v = Number(m.regularMarketPrice), pc = Number(m.chartPreviousClose || m.previousClose);
-      return { v, p: pc ? (v / pc - 1) * 100 : null, at: new Date((m.regularMarketTime || Date.now() / 1000) * 1000).toISOString() };
+      const res = (await r.json()).chart.result[0], m = res.meta;
+      let v = Number(m.regularMarketPrice), t = Number(m.regularMarketTime) || 0;
+      const ts = res.timestamp || [], cl = (res.indicators && res.indicators.quote && res.indicators.quote[0] && res.indicators.quote[0].close) || [];
+      for (let i = ts.length - 1; i >= 0; i--) { if (cl[i] > 0) { if (ts[i] > t) { t = ts[i]; v = Number(cl[i]); } break; } }
+      const pc = Number(m.chartPreviousClose || m.previousClose);
+      return { v, p: pc ? (v / pc - 1) * 100 : null, at: new Date((t || Date.now() / 1000) * 1000).toISOString() };
     }],
     ['awesome', async () => {
       const r = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { headers: UA });
