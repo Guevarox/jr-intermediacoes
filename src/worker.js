@@ -1,7 +1,7 @@
-// JR Intermediações v9
+// JR Intermediações v10
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v9';
+const VERSION = 'v10';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -53,14 +53,27 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .tag{font-size:11px;padding:2px 7px;border-radius:10px;margin-right:6px}
 .tag.c{background:#0b2a27;color:var(--accent)}.tag.e{background:#2d1f10;color:#e3b341}
 .inline{display:flex;gap:8px}.inline input{flex:1}
-.grid.t3{grid-template-columns:repeat(3,1fr);gap:8px}.t3 .stat{padding:10px}.t3 b{font-size:15px}
+.grid.t3{grid-template-columns:1fr 1fr auto;gap:8px}.t3 .stat{padding:10px;min-width:0}.t3 b{font-size:14px;white-space:nowrap}
 .tw{overflow-x:auto;margin:0 -4px}
 .tbl{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
 .tbl td{padding:10px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
-.tbl .n{text-align:right}.tbl td.nm{white-space:normal;word-break:break-word}
+.tbl .n{text-align:right}.tbl td.nm{white-space:normal;min-width:84px;overflow-wrap:normal}
+.tbl.cp{font-size:12.5px}.tbl.cp td,.tbl.cp th{padding-left:3px;padding-right:3px}.tbl.cp td.nm{min-width:70px}.tbl.cp .x button{padding:2px 6px}.tbl .x button{padding:3px 7px}
 .tbl tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--line)}
-.tbl .x{width:1%;text-align:right}.tbl .x button{padding:4px 8px}
+.tbl .x{width:1%;text-align:right}
+.tbl .sm{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.tbl .ent{color:#e3b341}.tbl .pos,.tbl .neg{font-weight:700}.tbl .x button{padding:4px 8px}
+.cf label{margin:0 0 4px;font-size:12px}
+.cf input,.cf select{padding:10px;font-size:15px}
+.cf-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.cf-dt{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#c-func-box{margin-bottom:10px}
+.cf-row{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:8px}.cf-row>div{min-width:0}
+.cf-bot{display:flex;gap:10px;align-items:center;margin-top:12px}
+.cf-tot{flex:1;min-width:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent)}
+.cf-tot small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.cf-bot .btn{width:auto;margin:0;padding:12px 18px;white-space:nowrap}
 .filtro{display:flex;gap:8px;align-items:center;margin-bottom:12px}.filtro input{flex:1}
 .muted{color:var(--muted);font-size:14px}
 .h{font-weight:700;margin-bottom:4px}
@@ -99,7 +112,7 @@ function carregar(){return api('GET','dados').then(function(j){D=j;render()})}
 function pode(p){return D.me.admin||D.me[p]}
 function todos(){return D.me.admin||D.me.p_ver_todos}
 function nomeF(id){for(var i=0;i<D.funcionarios.length;i++)if(D.funcionarios[i].id===id)return D.funcionarios[i].nome;return '—'}
-function tab(t){var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].classList.toggle('on',b[i].dataset.t===t);var s=document.querySelectorAll('section');for(var k=0;k<s.length;k++)s[k].classList.toggle('on',s[k].id==='t-'+t);if(t==='cambio')$('c-data').value=new Date().toLocaleString('pt-BR')}
+function tab(t){var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].classList.toggle('on',b[i].dataset.t===t);var s=document.querySelectorAll('section');for(var k=0;k<s.length;k++)s[k].classList.toggle('on',s[k].id==='t-'+t);if(t==='cambio')$('c-data').textContent=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
 function opts(sel,comSaldo,vazio){var h=vazio?'<option value="">'+vazio+'</option>':'';D.funcionarios.forEach(function(f){h+='<option value="'+f.id+'">'+esc(f.nome)+(comSaldo?' — '+usd(f.saldo):'')+'</option>'});var v=$(sel).value;$(sel).innerHTML=h;if(v)$(sel).value=v}
 function render(){
  $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br>'+(D.como?'':'<a href="/logout">Sair</a>');
@@ -108,7 +121,8 @@ function render(){
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
  $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Seus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div><div class="stat"><span>Câmbios hoje</span><b>'+tc+'</b></div>';
- var h='';D.funcionarios.forEach(function(f){h+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+f.qtd+' câmbio(s) · '+brl(f.reais)+' pagos'+(f.saldo_inicial?' · saldo anterior '+usd(f.saldo_inicial):'')+'</div></div><div class="'+(f.saldo<0?'neg':'pos')+'">'+usd(f.saldo)+'</div></div>'});
+ var h='';D.funcionarios.forEach(function(f){h+='<tr><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+f.qtd+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td></tr>'});
+ if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Câmbios</th><th class="n">Reais pagos</th><th class="n">Saldo US$</th></tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-saldos').innerHTML=h||'<div class="muted">'+(D.me.admin?'Cadastre os funcionários na aba Funcionários.':'Nada ainda.')+'</div>';
  $('c-func-box').style.display=todos()?'':'none';$('e-func-box').style.display=todos()?'':'none';
  opts('c-func',false,'Escolha o funcionário');opts('e-func',true,'Escolha o funcionário');
@@ -127,7 +141,10 @@ function hist(){
  D.cambios.forEach(function(c){if(!f||c.funcionario_id===f)L.push({k:'c',x:c})});
  D.entregas.forEach(function(e){if(!f||e.funcionario_id===f)L.push({k:'e',x:e})});
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
- var h='';L.forEach(function(i){var x=i.x;if(i.k==='c'){h+='<div class="row"><div><div class="t"><span class="tag c">Câmbio</span>'+esc(x.cliente||'Sem nome')+'</div><div class="s">'+dt(x.criado)+' · '+esc(nomeF(x.funcionario_id))+' · cotação '+F4.format(x.cotacao)+por(x)+'</div><div class="s">'+usd(x.usd)+' → '+brl(x.reais)+'</div></div>'+(ex?'<button class="del" onclick="delC('+x.id+')">Excluir</button>':'')+'</div>'}else{h+='<div class="row"><div><div class="t"><span class="tag e">Entrega</span>'+esc(nomeF(x.funcionario_id))+'</div><div class="s">'+dt(x.criado)+(x.obs?' · '+esc(x.obs):'')+por(x)+'</div><div class="s">Entregou '+usd(x.usd)+' ao dono</div></div>'+(ex?'<button class="del" onclick="delE('+x.id+')">Excluir</button>':'')+'</div>'}});
+ var h='',mf=todos()&&!f;L.forEach(function(i){var x=i.x,d=new Date(x.criado),q=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>',sub=mf?esc(nomeF(x.funcionario_id)):'';sub=sub?'<span class="sm">'+sub+'</span>':'';
+  if(i.k==='c'){h+='<tr><td>'+q+'</td><td class="nm">'+esc(x.cliente||'Sem nome')+sub+'</td><td class="n">'+F4.format(x.cotacao)+'</td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
+  else{h+='<tr><td>'+q+'</td><td class="nm ent">Entrega'+(x.obs&&x.obs!=='Entregou ao dono'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
+ if(h)h='<div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Cotação</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento.</div>';
 }
 function por(x){if(x.criado_por==null||x.criado_por===x.funcionario_id)return '';return ' · lançado por '+esc(x.criado_por===0?'Administrador':nomeF(x.criado_por))}
@@ -166,7 +183,7 @@ const APP = HEAD
  + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo câmbio</button><button data-t="entrega" onclick="tab(\'entrega\')">Entrega ao dono</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
- + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card" onsubmit="salvarCambio(event)"><label>Data</label><input id="c-data" readonly><div id="c-func-box"><label>Funcionário</label><select id="c-func" onchange="listaCambio()"></select></div><label>Nome do cliente</label><input id="c-cli" placeholder="Nome"><label>Cotação do real</label><input id="c-cot" inputmode="decimal" placeholder="Ex: 5,20" oninput="calc()"><label>Valor em dólar</label><input id="c-usd" inputmode="decimal" placeholder="Ex: 100" oninput="calc()"><div class="total" id="c-total"></div><button class="btn">Salvar câmbio</button></form><div class="card"><div class="h" id="c-titulo">Câmbios</div><div id="c-lista"></div></div></section>'
+ + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><span class="h">Novo câmbio</span><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row"><div><label for="c-cli">Cliente</label><input id="c-cli" placeholder="Nome"></div><div><label for="c-cot">Cotação</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn">Salvar câmbio</button></div></form><div class="card"><div class="h" id="c-titulo">Câmbios</div><div id="c-lista"></div></div></section>'
  + '<section id="t-entrega"><form class="card" onsubmit="salvarEntrega(event)"><div id="e-func-box"><label>Funcionário</label><select id="e-func"></select></div><label>Dólares entregues ao dono</label><div class="inline"><input id="e-usd" inputmode="decimal" placeholder="Valor"><button type="button" class="btn sm ghost" onclick="tudo()">Tudo</button></div><label>Observação</label><input id="e-obs" placeholder="Opcional"><button class="btn">Registrar entrega</button></form></section>'
  + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os câmbios, entregas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
  + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
