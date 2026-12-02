@@ -1,7 +1,7 @@
-// JR Intermediações v39
+// JR Intermediações v40
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v39';
+const VERSION = 'v40';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -37,10 +37,15 @@ section{display:none}section.on{display:block}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .stat b{display:block;font-size:20px;margin-top:4px}.stat span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat{min-width:0}@media(max-width:380px){.stat b{font-size:16px}.stat{padding:10px}}
 .tbl tr.lk{cursor:pointer}.tbl tr.lk:hover td{background:rgba(255,255,255,.03)}
 #c-cli,#e-obs,#f-nome,#r-obs{text-transform:uppercase}#c-cli::placeholder,#e-obs::placeholder,#f-nome::placeholder{text-transform:none}
-.cot{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:rgba(11,42,39,.75);border-bottom:1px solid rgba(50,188,173,.25);font-size:14px;color:#9fe3da;font-variant-numeric:tabular-nums}
-.cot b{color:#fff;font-size:17px}.cot .up{color:#4ade80}.cot .dn{color:#ff7a70}.cot small{color:#7a8c94;font-size:12px}
+.cot{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:18px;padding:7px 12px;background:rgba(11,42,39,.75);border-bottom:1px solid rgba(50,188,173,.25);color:#9fe3da;font-variant-numeric:tabular-nums}
+.cot .q{display:flex;flex-direction:column;align-items:center;line-height:1.15;min-width:0}
+.cot .lb{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#7fbfb6}.cot .lb small{text-transform:none;letter-spacing:0;color:#d9b25f}
+.cot .r{display:flex;align-items:baseline;gap:6px;white-space:nowrap}.cot b{color:#fff;font-size:17px}.cot .up{color:#4ade80;font-size:13px}.cot .dn{color:#ff7a70;font-size:13px}
+.cot .q+.q{padding-left:18px;border-left:1px solid rgba(159,227,218,.2)}.cot .hr{color:#7a8c94;font-size:12px}
+@media(max-width:480px){.cot{gap:12px}.cot .q+.q{padding-left:12px}.cot b{font-size:15px}.cot .hr{display:none}}
 .ver{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
@@ -271,8 +276,11 @@ function render(){
   pintaCot();
  hist();calc();listaCambio();
 }
-function pintaCot(){var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(ct){var pc=ct.p;$('cot').innerHTML='<span>'+(ct.usdt?'Dólar (USDT, 24h)':'Dólar hoje')+'</span><b>R$ '+F4.format(ct.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲ ':'▼ ')+F2.format(Math.abs(pc))+'%</span>':'')+(ct.fechado?'<small>mercado fechado ·</small>':'')+'<small>atualizado '+new Date(ct.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>'}
+function pintaCot(){var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(!ct)return;
+ function q(nm,x,extra){if(!x)return '';var pc=x.p;return '<span class="q"><span class="lb">'+nm+(extra||'')+'</span><span class="r"><b>R$ '+F4.format(x.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲':'▼')+F2.format(Math.abs(pc))+'%</span>':'')+'</span></span>'}
+ $('cot').innerHTML=q('Dólar',ct.dolar,ct.dolar&&ct.dolar.fechado?' <small>· fechado</small>':'')+q('USDT',ct.usdt)+'<small class="hr">'+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>';
 }
+
 var MR=0;
 function modoR(m){MR=m;$('r-add').classList.toggle('on',!m);$('r-sub').classList.toggle('on',!!m);$('r-btn').textContent=m?'Retirar':'Salvar'}
 function salvarReais(ev){ev.preventDefault();var v=num($('r-val').value);if(!$('r-obs').value.trim())return alert('Informe o nome');if(v<=0)return alert('Informe o valor em reais');api('POST','reais',{valor:v,obs:$('r-obs').value.trim(),retirar:MR?1:0}).then(function(){$('r-val').value='';$('r-obs').value='';msg(MR?'Reais retirados':'Reais colocados');modoR(0);carregar()})}
@@ -348,7 +356,7 @@ function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
 var POLL=0;function atualizar(){if(document.hidden||POLL)return;POLL=1;fetch('/api/dados',{cache:'no-store'}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j&&!j.erro){D=j;render()}}).catch(function(){}).then(function(){POLL=0})}
 setInterval(atualizar,5000);
-var CP=0;function atCot(){if(document.hidden||CP)return;CP=1;fetch('/cotacao',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.usd_brl){D.cotacao={v:j.usd_brl,p:j.variacao,at:j.at,usdt:j.usdt,fechado:j.fechado};pintaCot()}}).catch(function(){}).then(function(){CP=0})}
+var CP=0;function atCot(){if(document.hidden||CP)return;CP=1;fetch('/cotacao',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&(j.dolar||j.usdt)){D.cotacao=j;pintaCot()}}).catch(function(){}).then(function(){CP=0})}
 setInterval(atCot,2000);document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
 permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-ate').value=ymd(new Date());carregar();
 `;
@@ -414,7 +422,7 @@ const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
-let COT = { v: null, p: null, t: 0, at: null, src: null }, COT_BAD = {};
+let COT = { v: null, t: 0, com: null, usdt: null }, COT_BAD = {};
 async function cotacao() {
   if (COT.v && Date.now() - COT.t < 2000) return COT;
   const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
@@ -451,18 +459,17 @@ async function cotacao() {
       return { v: Number(j.rates.BRL), p: null, at: new Date().toISOString() };
     }],
   ];
-  let parada = null;
-  for (const [nome, fn] of fontes) {
-    if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
-    try {
-      const q = await Promise.race([fn(), tm(2500)]);
-      if (!(q && q.v > 0)) throw new Error('vazio');
-      const velha = (nome === 'yahoo' || nome === 'awesome') && Date.now() - new Date(q.at).getTime() > 10 * 60000;
-      if (velha) { if (!parada) parada = { ...q, src: nome }; continue; }
-      COT = { ...q, t: Date.now(), src: nome, usdt: nome === 'binance' || nome === 'mercadobitcoin' }; return COT;
-    } catch (e) { COT_BAD[nome] = Date.now(); }
-  }
-  if (parada) { COT = { ...parada, t: Date.now(), fechado: true }; return COT; }
+  const tenta = async (nomes) => {
+    for (const [nome, fn] of fontes.filter(f => nomes.includes(f[0]))) {
+      if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
+      try { const q = await Promise.race([fn(), tm(2500)]); if (q && q.v > 0) return { ...q, src: nome }; throw 0; } catch (e) { COT_BAD[nome] = Date.now(); }
+    }
+    return null;
+  };
+  const [com, usdt] = await Promise.all([tenta(['yahoo', 'awesome', 'er-api']), tenta(['mercadobitcoin', 'binance'])]);
+  if (com) { com.fechado = com.src !== 'er-api' && Date.now() - new Date(com.at).getTime() > 10 * 60000; COT.com = com; }
+  if (usdt) COT.usdt = usdt;
+  COT.t = Date.now(); COT.v = (COT.com || COT.usdt || {}).v || null;
   return COT;
 }
 
@@ -508,7 +515,7 @@ async function api(req, env, path, me) {
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
     const meOut = { ...me, fid: myf };
     const ct = await cotacao();
-    return json({ me: meOut, como, cotacao: ct.v ? { v: ct.v, p: ct.p, at: ct.at, usdt: !!ct.usdt, fechado: !!ct.fechado } : null, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
+    return json({ me: meOut, como, cotacao: ct.v ? { dolar: ct.com, usdt: ct.usdt } : null, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
@@ -702,7 +709,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
     }
 
-    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { usd_brl: ct.v, variacao: ct.p, at: ct.at, fonte: ct.src, usdt: !!ct.usdt, fechado: !!ct.fechado } : { erro: 'indisponível' }); }
+    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { dolar: ct.com, usdt: ct.usdt } : { erro: 'indisponível' }); }
     const me = await usuarioAtual(req, env);
     if (url.pathname.startsWith('/api/')) {
       if (!me) return json({ erro: 'login' }, 401);
