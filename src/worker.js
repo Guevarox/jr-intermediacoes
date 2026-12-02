@@ -1,7 +1,7 @@
-// JR Intermediações v13
+// JR Intermediações v14
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v13';
+const VERSION = 'v14';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -119,6 +119,7 @@ function render(){
  $('banner').style.display=D.como?'':'none';$('banner').innerHTML='Você está vendo como <b>'+esc(D.me.nome)+'</b><a href="/voltar">Voltar ao administrador</a>';
  var vis={saldos:1,cambio:pode('p_cambio'),entrega:pode('p_entrega'),hist:1,func:D.me.admin,fech:D.me.admin};
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
+ document.querySelector('nav [data-t=hist]').textContent=todos()?'Por funcionário':'Meus lançamentos';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
  $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Seus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div><div class="stat"><span>Lançamentos hoje</span><b>'+tc+'</b></div>';
  var h='';D.funcionarios.forEach(function(f){h+='<tr><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+f.qtd+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td></tr>'});
