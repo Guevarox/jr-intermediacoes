@@ -1,7 +1,7 @@
-// JR Intermediações v16
+// JR Intermediações v17
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v16';
+const VERSION = 'v17';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -35,6 +35,7 @@ section{display:none}section.on{display:block}
 .stat b{display:block;font-size:20px;margin-top:4px}.stat span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tbl tr.lk{cursor:pointer}.tbl tr.lk:hover td{background:rgba(255,255,255,.03)}
+#c-cli,#e-obs,#f-nome{text-transform:uppercase}#c-cli::placeholder,#e-obs::placeholder,#f-nome::placeholder{text-transform:none}
 .ver{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
@@ -160,7 +161,7 @@ function hist(){
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
  var h='',mf=todos()&&!f;L.forEach(function(i){var x=i.x,d=new Date(x.criado),q=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>',sub=mf?esc(nomeF(x.funcionario_id)):'';sub=sub?'<span class="sm">'+sub+'</span>':'';
   if(i.k==='c'){h+='<tr><td>'+q+'</td><td class="nm">'+esc(x.cliente||'Sem nome')+sub+'</td><td class="n">'+F4.format(x.cotacao)+'</td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
-  else{h+='<tr><td>'+q+'</td><td class="nm ent">'+(x.tipo==='saida'?'Saída':'Entrega')+(x.obs&&x.obs!=='Entregou ao dono'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+stTag(x)+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
+  else{h+='<tr><td>'+q+'</td><td class="nm ent">'+(x.tipo==='saida'?'Saída':'Entrega')+(x.obs&&x.obs.toUpperCase()!=='ENTREGOU AO DONO'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+stTag(x)+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento.</div>';
 }
@@ -181,7 +182,7 @@ function listaCambio(){
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
  L.forEach(function(i){var c=i.x;n++;
   if(i.k==='c'){u+=c.usd;r+=c.reais;h+='<tr><td class="nm">'+esc(c.cliente||'Sem nome')+'</td><td class="n">'+F4.format(c.cotacao)+'</td><td class="n">'+F2.format(c.usd)+'</td><td class="n">'+F2.format(c.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
-  else{if(eok(c))u-=c.usd;h+='<tr'+(eok(c)?'':' class="dim"')+'><td class="nm ent">'+(c.tipo==='saida'?'Saída':'Entrega')+(c.obs&&c.obs!=='Entregou ao dono'?'<span class="sm">'+esc(c.obs)+'</span>':'')+stTag(c)+'</td><td class="n"></td><td class="n ent">−'+F2.format(c.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
+  else{if(eok(c))u-=c.usd;h+='<tr'+(eok(c)?'':' class="dim"')+'><td class="nm ent">'+(c.tipo==='saida'?'Saída':'Entrega')+(c.obs&&c.obs.toUpperCase()!=='ENTREGOU AO DONO'?'<span class="sm">'+esc(c.obs)+'</span>':'')+stTag(c)+'</td><td class="n"></td><td class="n ent">−'+F2.format(c.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody><tfoot><tr><td>Total</td><td></td><td class="n">'+F2.format(u)+'</td><td class="n">'+F2.format(r)+'</td>'+(ex?'<td></td>':'')+'</tr></tfoot></table></div>';
  $('c-tot').innerHTML='<div class="stat"><span>Total em dólar</span><b>'+usd(u)+'</b></div><div class="stat"><span>Total em reais</span><b>'+brl(r)+'</b></div><div class="stat"><span>Lançamentos</span><b>'+n+'</b></div>';
  var nm=f?nomeF(f):(todos()?'todos os funcionários':'');
@@ -293,7 +294,7 @@ async function api(req, env, path, me) {
     if (!fid || !(cot > 0) || !(u > 0)) return json({ erro: 'Dados inválidos' });
     if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
     await env.DB.prepare('INSERT INTO cambios (funcionario_id, cliente, cotacao, usd, reais, criado_por, criado) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(fid, String(body.cliente || '').trim(), cot, r2(u), r2(u * cot), me.id, now).run();
+      .bind(fid, String(body.cliente || '').trim().toUpperCase(), cot, r2(u), r2(u * cot), me.id, now).run();
     return json({ ok: true });
   }
   if (m === 'POST' && path === 'entrega') {
@@ -302,7 +303,7 @@ async function api(req, env, path, me) {
     if (!fid || !(u > 0)) return json({ erro: 'Dados inválidos' });
     if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
     await env.DB.prepare('INSERT INTO entregas (funcionario_id, usd, obs, criado_por, criado) VALUES (?, ?, ?, ?, ?)')
-      .bind(fid, r2(u), String(body.obs || '').trim(), me.id, now).run();
+      .bind(fid, r2(u), String(body.obs || '').trim().toUpperCase(), me.id, now).run();
     return json({ ok: true });
   }
 
@@ -312,7 +313,7 @@ async function api(req, env, path, me) {
     if (!fid || !(u > 0)) return json({ erro: 'Dados inválidos' });
     if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
     await env.DB.prepare("INSERT INTO entregas (funcionario_id, usd, obs, tipo, status, criado_por, criado) VALUES (?, ?, ?, 'saida', ?, ?, ?)")
-      .bind(fid, r2(u), String(body.obs || '').trim(), me.admin ? 'ok' : 'pendente', me.id, now).run();
+      .bind(fid, r2(u), String(body.obs || '').trim().toUpperCase(), me.admin ? 'ok' : 'pendente', me.id, now).run();
     return json({ ok: true });
   }
 
@@ -383,7 +384,7 @@ async function api(req, env, path, me) {
       return json({ ok: true });
     }
     if (m === 'POST' || (m === 'PUT' && id)) {
-      const nome = String(body.nome || '').trim();
+      const nome = String(body.nome || '').trim().toUpperCase();
       const usuario = String(body.usuario || '').trim().toLowerCase() || null;
       const senha = String(body.senha || '');
       const p = ['admin', 'p_cambio', 'p_entrega', 'p_excluir', 'p_ver_todos'].map(k => body[k] ? 1 : 0);
