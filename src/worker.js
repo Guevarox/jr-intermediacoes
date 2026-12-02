@@ -1,7 +1,7 @@
-// JR Intermediações v8
+// JR Intermediações v9
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v8';
+const VERSION = 'v9';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -54,6 +54,13 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .tag.c{background:#0b2a27;color:var(--accent)}.tag.e{background:#2d1f10;color:#e3b341}
 .inline{display:flex;gap:8px}.inline input{flex:1}
 .grid.t3{grid-template-columns:repeat(3,1fr);gap:8px}.t3 .stat{padding:10px}.t3 b{font-size:15px}
+.tw{overflow-x:auto;margin:0 -4px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:10px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl .n{text-align:right}.tbl td.nm{white-space:normal;word-break:break-word}
+.tbl tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--line)}
+.tbl .x{width:1%;text-align:right}.tbl .x button{padding:4px 8px}
 .filtro{display:flex;gap:8px;align-items:center;margin-bottom:12px}.filtro input{flex:1}
 .muted{color:var(--muted);font-size:14px}
 .h{font-weight:700;margin-bottom:4px}
@@ -132,7 +139,8 @@ function diaTodos(){$('c-dia').value='';listaCambio()}
 function listaCambio(){
  var dia=$('c-dia').value,f=$('c-func').value?parseInt($('c-func').value):null,u=0,r=0,n=0,h='',ex=pode('p_excluir');
  D.cambios.forEach(function(c){if(f&&c.funcionario_id!==f)return;if(dia&&ymd(c.criado)!==dia)return;n++;u+=c.usd;r+=c.reais;
-  h+='<div class="row"><div><div class="t">'+esc(c.cliente||'Sem nome')+'</div><div class="s">'+dt(c.criado)+(todos()&&!f?' · '+esc(nomeF(c.funcionario_id)):'')+' · cotação '+F4.format(c.cotacao)+'</div><div class="s">'+usd(c.usd)+' → '+brl(c.reais)+'</div></div>'+(ex?'<button class="del" onclick="delC('+c.id+')">Excluir</button>':'')+'</div>'});
+  h+='<tr><td class="nm">'+esc(c.cliente||'Sem nome')+'</td><td class="n">'+F4.format(c.cotacao)+'</td><td class="n">'+F2.format(c.usd)+'</td><td class="n">'+F2.format(c.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'});
+ if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Nome</th><th class="n">Cotação</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody><tfoot><tr><td>Total</td><td></td><td class="n">'+F2.format(u)+'</td><td class="n">'+F2.format(r)+'</td>'+(ex?'<td></td>':'')+'</tr></tfoot></table></div>';
  $('c-tot').innerHTML='<div class="stat"><span>Total em dólar</span><b>'+usd(u)+'</b></div><div class="stat"><span>Total em reais</span><b>'+brl(r)+'</b></div><div class="stat"><span>Câmbios</span><b>'+n+'</b></div>';
  var nm=f?nomeF(f):(todos()?'todos os funcionários':'');
  $('c-titulo').textContent='Câmbios'+(nm?' de '+nm:'')+(dia?' em '+dia.split('-').reverse().join('/'):' (todas as datas)');
