@@ -1,7 +1,7 @@
-// JR Intermediações v33
+// JR Intermediações v34
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v33';
+const VERSION = 'v34';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -207,7 +207,7 @@ function tab(t){var b=document.querySelectorAll('nav button');for(var i=0;i<b.le
 function opts(sel,comSaldo,vazio){var h=vazio?'<option value="">'+vazio+'</option>':'';D.funcionarios.forEach(function(f){h+='<option value="'+f.id+'">'+esc(f.nome)+(comSaldo?' — '+usd(f.saldo):'')+'</option>'});var v=$(sel).value;$(sel).innerHTML=h;if(v)$(sel).value=v}
 function render(){
  $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br>'+(D.como?'':(D.me.id?'<a href="#" onclick="abrirSenha(false);return false">Trocar senha</a> · ':'')+'<a href="/logout">Sair</a>');
- if(D.me.trocar_senha&&!D.como)abrirSenha(true);
+ if(D.me.trocar_senha&&!D.como&&$('sx').style.display!=='flex')abrirSenha(true);
  $('banner').style.display=D.como?'':'none';$('banner').innerHTML='Você está vendo como <b>'+esc(D.me.nome)+'</b><a href="/voltar">Voltar ao administrador</a>';
  var vis={saldos:1,cambio:pode('p_cambio'),hist:1,func:D.me.admin,reais:D.me.admin,fech:D.me.admin};
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
@@ -303,6 +303,8 @@ function salvarSenha(ev){ev.preventDefault();var a=$('sx-1').value,b=$('sx-2').v
 function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
 function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
+var POLL=0;function atualizar(){if(document.hidden||POLL)return;POLL=1;fetch('/api/dados',{cache:'no-store'}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j&&!j.erro){D=j;render()}}).catch(function(){}).then(function(){POLL=0})}
+setInterval(atualizar,5000);document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
 permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-ate').value=ymd(new Date());carregar();
 `;
 
@@ -360,7 +362,7 @@ async function usuarioAtual(req, env) {
   return f || null;
 }
 
-const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const html = (h) => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 const r2 = (n) => Math.round(n * 100) / 100;
 const vt = (u) => u.admin || u.p_ver_todos;
