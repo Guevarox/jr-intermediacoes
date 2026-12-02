@@ -1,0 +1,349 @@
+// JR Intermediações v2 — AurumSys
+// Cloudflare Worker + D1 (binding: DB). Senha do administrador principal no secret PASSWORD (usuário: admin)
+
+const VERSION = 'v2';
+
+const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + ' · Desenvolvido por <a href="https://aurumsys.net" target="_blank" rel="noopener">AurumSys</a> · <a href="mailto:contact@aurumsys.net">contact@aurumsys.net</a> · +597 864-1010<br>© AurumSys. All rights reserved.</footer>';
+
+const PERMS = [
+  ['p_cambio', 'Fazer câmbio'],
+  ['p_entrega', 'Registrar entrega ao dono'],
+  ['p_excluir', 'Excluir lançamentos'],
+  ['p_ver_todos', 'Ver e lançar por todos os funcionários'],
+  ['admin', 'Administrador (cadastra funcionários e permissões)'],
+];
+
+const CSS = `
+:root{--bg:#0d1117;--card:#161b22;--line:#2a313c;--text:#e6edf3;--muted:#8b949e;--accent:#32bcad;--accent2:#1f8f84;--danger:#e5534b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}header h1 span{color:var(--accent)}
+header small{color:var(--muted);margin-left:6px;font-size:12px}
+header .who{color:var(--muted);font-size:13px;text-align:right}
+header a{color:var(--accent);text-decoration:none}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+nav button{flex:0 0 auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:8px 14px;font-size:14px;cursor:pointer}
+nav button.on{background:var(--accent);border-color:var(--accent);color:#04201d;font-weight:600}
+main{max-width:720px;margin:0 auto;padding:16px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:20px;margin-top:4px}.stat span{color:var(--muted);font-size:13px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
+label.ck input{width:20px;height:20px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0f14;color:var(--text);font-size:16px}
+.btn{width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:var(--accent);color:#04201d;font-weight:700;font-size:16px;cursor:pointer}
+.btn.sm{width:auto;margin:0;padding:8px 12px;font-size:14px}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.del,.edit{background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+.del{color:var(--danger)}.edit{color:var(--accent)}
+.total{margin-top:12px;padding:14px;border-radius:10px;background:#0b2a27;border:1px solid var(--accent2);font-size:22px;font-weight:700;text-align:center}
+.total small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .t{font-weight:600}.row .s{color:var(--muted);font-size:13px;margin-top:2px}
+.acts{display:flex;gap:6px;flex-shrink:0}
+.pos{color:var(--accent);font-weight:700}.neg{color:var(--danger);font-weight:700}
+.tag{font-size:11px;padding:2px 7px;border-radius:10px;margin-right:6px}
+.tag.c{background:#0b2a27;color:var(--accent)}.tag.e{background:#2d1f10;color:#e3b341}
+.inline{display:flex;gap:8px}.inline input{flex:1}
+.muted{color:var(--muted);font-size:14px}
+.h{font-weight:700;margin-bottom:4px}
+.msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--accent);color:#04201d;padding:10px 18px;border-radius:20px;font-weight:600;display:none;z-index:9}
+.sign{text-align:center;color:var(--muted);font-size:12px;padding:24px 16px;line-height:1.6}
+.sign a{color:var(--accent);text-decoration:none}
+.login{max-width:360px;margin:12vh auto;padding:16px}
+.login h1{text-align:center}.login h1 span{color:var(--accent)}
+.err{color:var(--danger);text-align:center;margin-top:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.chips button{flex:0 0 auto;background:#0b0f14;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:7px 12px;font-size:14px;cursor:pointer}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#04201d;font-weight:600}
+.btn.danger{background:var(--danger);color:#fff}
+.danger-box{border-color:#5a2522}
+`;
+
+const HEAD = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JR Intermediações</title><style>' + CSS + '</style></head><body>';
+
+const LOGIN = (erro) => HEAD + '<div class="login card"><h1>JR <span>Intermediações</span></h1><form method="post" action="/login"><label>Usuário</label><input name="usuario" autocapitalize="none" autocomplete="username" autofocus required><label>Senha</label><input type="password" name="senha" autocomplete="current-password" required><button class="btn">Entrar</button></form>' + (erro ? '<div class="err">Usuário ou senha incorretos</div>' : '') + '</div>' + SIGN + '</body></html>';
+
+const APP_JS = `
+var D={me:{},funcionarios:[],cambios:[],entregas:[],fechamentos:[]};var HF=null;
+var PERMS=${JSON.stringify(PERMS)};
+var F2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+var F4=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4});
+function usd(v){return 'US$ '+F2.format(v||0)}
+function brl(v){return 'R$ '+F2.format(v||0)}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function num(v){v=String(v||'').trim().replace(/\\s/g,'');if(v.indexOf(',')>=0){v=v.replace(/\\./g,'').replace(',','.')}else if(/^\\d{1,3}(\\.\\d{3})+$/.test(v)){v=v.replace(/\\./g,'')}var n=parseFloat(v);return isNaN(n)?0:n}
+function dt(iso){var d=new Date(iso);return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+function hoje(iso){return new Date(iso).toDateString()===new Date().toDateString()}
+function msg(t){var m=$('msg');m.textContent=t;m.style.display='block';setTimeout(function(){m.style.display='none'},2000)}
+function api(method,path,body){return fetch('/api/'+path,{method:method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j.erro){alert(j.erro);throw 0}return j})}
+function carregar(){return api('GET','dados').then(function(j){D=j;render()})}
+function pode(p){return D.me.admin||D.me[p]}
+function todos(){return D.me.admin||D.me.p_ver_todos}
+function nomeF(id){for(var i=0;i<D.funcionarios.length;i++)if(D.funcionarios[i].id===id)return D.funcionarios[i].nome;return '—'}
+function tab(t){var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].classList.toggle('on',b[i].dataset.t===t);var s=document.querySelectorAll('section');for(var k=0;k<s.length;k++)s[k].classList.toggle('on',s[k].id==='t-'+t);if(t==='cambio')$('c-data').value=new Date().toLocaleString('pt-BR')}
+function opts(sel,comSaldo,vazio){var h=vazio?'<option value="">'+vazio+'</option>':'';D.funcionarios.forEach(function(f){h+='<option value="'+f.id+'">'+esc(f.nome)+(comSaldo?' — '+usd(f.saldo):'')+'</option>'});var v=$(sel).value;$(sel).innerHTML=h;if(v)$(sel).value=v}
+function render(){
+ $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br><a href="/logout">Sair</a>';
+ var vis={saldos:1,cambio:pode('p_cambio'),entrega:pode('p_entrega'),hist:1,func:D.me.admin,fech:D.me.admin};
+ var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
+ var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
+ $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Seus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div><div class="stat"><span>Câmbios hoje</span><b>'+tc+'</b></div>';
+ var h='';D.funcionarios.forEach(function(f){h+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+f.qtd+' câmbio(s) · '+brl(f.reais)+' pagos'+(f.saldo_inicial?' · saldo anterior '+usd(f.saldo_inicial):'')+'</div></div><div class="'+(f.saldo<0?'neg':'pos')+'">'+usd(f.saldo)+'</div></div>'});
+ $('lista-saldos').innerHTML=h||'<div class="muted">'+(D.me.admin?'Cadastre os funcionários na aba Funcionários.':'Nada ainda.')+'</div>';
+ $('c-func-box').style.display=todos()?'':'none';$('e-func-box').style.display=todos()?'':'none';
+ opts('c-func',false,'Escolha o funcionário');opts('e-func',true,'Escolha o funcionário');
+ if(!todos()&&D.me.id){$('c-func').value=D.me.id;$('e-func').value=D.me.id}
+ if(D.me.admin){var xh='';D.fechamentos.forEach(function(x){var r=JSON.parse(x.resumo||'{}');xh+='<div class="row"><div><div class="t">'+dt(x.criado)+'</div><div class="s">'+r.qtd+' câmbio(s) · recebido '+usd(r.usd)+' · pago '+brl(r.reais)+' · entregue '+usd(r.entregue)+'</div><div class="s">'+(r.funcs||[]).map(function(f){return esc(f.nome)+': '+usd(f.saldo)}).join(' · ')+'</div></div></div>'});$('lista-fech').innerHTML=xh||'<div class="muted">Nenhum fechamento ainda.</div>'}
+ if(D.me.admin){var fh='';D.funcionarios.forEach(function(f){var ps=[];PERMS.forEach(function(p){if(f[p[0]])ps.push(p[1].split(' (')[0])});fh+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+(f.usuario?'Usuário: '+esc(f.usuario):'Sem acesso ao sistema')+' · saldo '+usd(f.saldo)+'</div>'+(ps.length?'<div class="s">'+esc(ps.join(' · '))+'</div>':'')+'</div><div class="acts"><button class="edit" onclick="editFunc('+f.id+')">Editar</button><button class="del" onclick="delFunc('+f.id+')">Excluir</button></div></div>'});$('lista-func').innerHTML=fh||'<div class="muted">Nenhum funcionário ainda.</div>'}
+ hist();calc();
+}
+function verF(id){HF=id;hist()}
+function hist(){
+ if(!todos())HF=D.me.id;
+ var f=HF,L=[],ex=pode('p_excluir');
+ if(todos()){var ch='<button class="'+(f?'':'on')+'" onclick="verF(null)">Todos</button>';D.funcionarios.forEach(function(x){ch+='<button class="'+(f===x.id?'on':'')+'" onclick="verF('+x.id+')">'+esc(x.nome)+'</button>'});$('h-chips').innerHTML=ch}else $('h-chips').innerHTML='';
+ var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if(!f||c.funcionario_id===f){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if(!f||e.funcionario_id===f)en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
+ $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat"><span>Câmbios no mês</span><b>'+qc+'</b></div><div class="stat"><span>Recebido no mês</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Entregue ao dono</span><b>'+usd(en)+'</b></div>';
+ D.cambios.forEach(function(c){if(!f||c.funcionario_id===f)L.push({k:'c',x:c})});
+ D.entregas.forEach(function(e){if(!f||e.funcionario_id===f)L.push({k:'e',x:e})});
+ L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
+ var h='';L.forEach(function(i){var x=i.x;if(i.k==='c'){h+='<div class="row"><div><div class="t"><span class="tag c">Câmbio</span>'+esc(x.cliente||'Sem nome')+'</div><div class="s">'+dt(x.criado)+' · '+esc(nomeF(x.funcionario_id))+' · cotação '+F4.format(x.cotacao)+por(x)+'</div><div class="s">'+usd(x.usd)+' → '+brl(x.reais)+'</div></div>'+(ex?'<button class="del" onclick="delC('+x.id+')">Excluir</button>':'')+'</div>'}else{h+='<div class="row"><div><div class="t"><span class="tag e">Entrega</span>'+esc(nomeF(x.funcionario_id))+'</div><div class="s">'+dt(x.criado)+(x.obs?' · '+esc(x.obs):'')+por(x)+'</div><div class="s">Entregou '+usd(x.usd)+' ao dono</div></div>'+(ex?'<button class="del" onclick="delE('+x.id+')">Excluir</button>':'')+'</div>'}});
+ $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento.</div>';
+}
+function por(x){if(x.criado_por==null||x.criado_por===x.funcionario_id)return '';return ' · lançado por '+esc(x.criado_por===0?'Administrador':nomeF(x.criado_por))}
+function fecharMes(){if(!confirm('Fechar o mês agora? Os lançamentos serão limpos e os saldos continuam.'))return;api('POST','fechar').then(function(){msg('Mês fechado');carregar()})}
+function apagarTudo(){var t=prompt('Isso apaga TODOS os lançamentos, fechamentos e saldos. Digite APAGAR para confirmar.');if(t===null)return;if(t.trim().toUpperCase()!=='APAGAR')return alert('Nada foi apagado');api('POST','apagar-tudo',{confirmar:'APAGAR'}).then(function(){msg('Tudo apagado');carregar()})}
+function calc(){var r=Math.round(num($('c-cot').value)*num($('c-usd').value)*100)/100;$('c-total').innerHTML='<small>Total em reais</small>'+brl(r)}
+function salvarCambio(ev){ev.preventDefault();var f=$('c-func').value,cot=num($('c-cot').value),u=num($('c-usd').value);if(!f)return alert('Escolha o funcionário');if(cot<=0||u<=0)return alert('Preencha a cotação e o valor em dólar');api('POST','cambio',{funcionario_id:parseInt(f),cliente:$('c-cli').value.trim(),cotacao:cot,usd:u}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Câmbio salvo');carregar()})}
+function salvarEntrega(ev){ev.preventDefault();var f=$('e-func').value,u=num($('e-usd').value);if(!f)return alert('Escolha o funcionário');if(u<=0)return alert('Informe o valor entregue');api('POST','entrega',{funcionario_id:parseInt(f),usd:u,obs:$('e-obs').value.trim()}).then(function(){$('e-usd').value='';$('e-obs').value='';msg('Entrega registrada');carregar()})}
+function tudo(){var f=parseInt($('e-func').value);D.funcionarios.forEach(function(x){if(x.id===f)$('e-usd').value=F2.format(x.saldo)})}
+function permsForm(){var h='';PERMS.forEach(function(p){h+='<label class="ck"><input type="checkbox" id="f-'+p[0]+'">'+p[1]+'</label>'});$('f-perms').innerHTML=h}
+function limparFunc(){$('f-id').value='';$('f-nome').value='';$('f-user').value='';$('f-senha').value='';PERMS.forEach(function(p){$('f-'+p[0]).checked=p[0]==='p_cambio'});$('f-titulo').textContent='Novo funcionário';$('f-cancel').style.display='none';$('f-senha').placeholder='Senha de acesso'}
+function editFunc(id){var f;D.funcionarios.forEach(function(x){if(x.id===id)f=x});if(!f)return;$('f-id').value=f.id;$('f-nome').value=f.nome;$('f-user').value=f.usuario||'';$('f-senha').value='';$('f-senha').placeholder='Deixe vazio para manter a senha';PERMS.forEach(function(p){$('f-'+p[0]).checked=!!f[p[0]]});$('f-titulo').textContent='Editar '+f.nome;$('f-cancel').style.display='';window.scrollTo(0,0)}
+function salvarFunc(ev){ev.preventDefault();var b={nome:$('f-nome').value.trim(),usuario:$('f-user').value.trim().toLowerCase(),senha:$('f-senha').value};if(!b.nome)return alert('Informe o nome');PERMS.forEach(function(p){b[p[0]]=$('f-'+p[0]).checked?1:0});var id=$('f-id').value;api(id?'PUT':'POST','funcionario'+(id?'/'+id:''),b).then(function(){msg(id?'Funcionário atualizado':'Funcionário cadastrado');limparFunc();carregar()})}
+function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
+function delC(id){if(confirm('Excluir este câmbio?'))api('DELETE','cambio/'+id).then(carregar)}
+function delE(id){if(confirm('Excluir esta entrega?'))api('DELETE','entrega/'+id).then(carregar)}
+permsForm();limparFunc();carregar();
+`;
+
+const APP = HEAD
+ + '<header><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="who" id="who"></div></header>'
+ + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo câmbio</button><button data-t="entrega" onclick="tab(\'entrega\')">Entrega ao dono</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
+ + '<main>'
+ + '<section id="t-saldos" class="on"><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
+ + '<section id="t-cambio"><form class="card" onsubmit="salvarCambio(event)"><label>Data</label><input id="c-data" readonly><div id="c-func-box"><label>Funcionário</label><select id="c-func"></select></div><label>Nome do cliente</label><input id="c-cli" placeholder="Nome"><label>Cotação do real</label><input id="c-cot" inputmode="decimal" placeholder="Ex: 5,20" oninput="calc()"><label>Valor em dólar</label><input id="c-usd" inputmode="decimal" placeholder="Ex: 100" oninput="calc()"><div class="total" id="c-total"></div><button class="btn">Salvar câmbio</button></form></section>'
+ + '<section id="t-entrega"><form class="card" onsubmit="salvarEntrega(event)"><div id="e-func-box"><label>Funcionário</label><select id="e-func"></select></div><label>Dólares entregues ao dono</label><div class="inline"><input id="e-usd" inputmode="decimal" placeholder="Valor"><button type="button" class="btn sm ghost" onclick="tudo()">Tudo</button></div><label>Observação</label><input id="e-obs" placeholder="Opcional"><button class="btn">Registrar entrega</button></form></section>'
+ + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os câmbios, entregas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
+ + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
+ + '</main>' + SIGN + '<div class="msg" id="msg"></div><script>' + APP_JS + '</script></body></html>';
+
+// ---------- banco ----------
+let ready = false;
+async function init(env) {
+  if (ready) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS funcionarios (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, usuario TEXT UNIQUE, senha_hash TEXT, salt TEXT, admin INTEGER DEFAULT 0, p_cambio INTEGER DEFAULT 1, p_entrega INTEGER DEFAULT 0, p_excluir INTEGER DEFAULT 0, p_ver_todos INTEGER DEFAULT 0, saldo_inicial REAL DEFAULT 0, criado TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS cambios (id INTEGER PRIMARY KEY AUTOINCREMENT, funcionario_id INTEGER NOT NULL, cliente TEXT, cotacao REAL NOT NULL, usd REAL NOT NULL, reais REAL NOT NULL, criado_por INTEGER, criado TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS entregas (id INTEGER PRIMARY KEY AUTOINCREMENT, funcionario_id INTEGER NOT NULL, usd REAL NOT NULL, obs TEXT, criado_por INTEGER, criado TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS fechamentos (id INTEGER PRIMARY KEY AUTOINCREMENT, resumo TEXT NOT NULL, criado_por INTEGER, criado TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, funcionario_id INTEGER NOT NULL, expira TEXT NOT NULL)'),
+  ]);
+  ready = true;
+}
+
+// ---------- segurança ----------
+const hex = (b) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const rand = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+async function hashSenha(senha, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256);
+  return hex(bits);
+}
+function igual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+const MASTER = { id: 0, nome: 'Administrador', admin: 1, p_cambio: 1, p_entrega: 1, p_excluir: 1, p_ver_todos: 1 };
+
+async function usuarioAtual(req, env) {
+  const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)jp=([a-f0-9]{64})/);
+  if (!m) return null;
+  const s = await env.DB.prepare('SELECT funcionario_id, expira FROM sessoes WHERE token=?').bind(m[1]).first();
+  if (!s || s.expira < new Date().toISOString()) return null;
+  if (s.funcionario_id === 0) return MASTER;
+  const f = await env.DB.prepare('SELECT id, nome, admin, p_cambio, p_entrega, p_excluir, p_ver_todos FROM funcionarios WHERE id=? AND usuario IS NOT NULL').bind(s.funcionario_id).first();
+  return f || null;
+}
+
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
+const html = (h) => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+const r2 = (n) => Math.round(n * 100) / 100;
+const vt = (u) => u.admin || u.p_ver_todos;
+
+// ---------- API ----------
+async function api(req, env, path, me) {
+  const now = new Date().toISOString();
+  const m = req.method;
+  const negado = () => json({ erro: 'Você não tem permissão para isso' }, 403);
+
+  if (m === 'GET' && path === 'dados') {
+    const so = vt(me) ? '' : ' WHERE f.id=' + me.id;
+    const so2 = vt(me) ? '' : ' WHERE funcionario_id=' + me.id;
+    const f = await env.DB.prepare(`SELECT f.id, f.nome, ${me.admin ? 'f.usuario, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos,' : ''}
+      f.saldo_inicial, f.saldo_inicial + COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id),0) AS saldo,
+      COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
+      (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd
+      FROM funcionarios f${so} ORDER BY f.nome`).all();
+    const c = await env.DB.prepare('SELECT * FROM cambios' + so2 + ' ORDER BY criado DESC').all();
+    const e = await env.DB.prepare('SELECT * FROM entregas' + so2 + ' ORDER BY criado DESC').all();
+    const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
+    return json({ me, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), cambios: c.results, entregas: e.results, fechamentos: fe });
+  }
+
+  const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
+  const alvo = (fid) => vt(me) ? fid : me.id;
+
+  if (m === 'POST' && path === 'cambio') {
+    if (!(me.admin || me.p_cambio)) return negado();
+    const fid = alvo(parseInt(body.funcionario_id)), cot = Number(body.cotacao), u = Number(body.usd);
+    if (!fid || !(cot > 0) || !(u > 0)) return json({ erro: 'Dados inválidos' });
+    if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
+    await env.DB.prepare('INSERT INTO cambios (funcionario_id, cliente, cotacao, usd, reais, criado_por, criado) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(fid, String(body.cliente || '').trim(), cot, r2(u), r2(u * cot), me.id, now).run();
+    return json({ ok: true });
+  }
+  if (m === 'POST' && path === 'entrega') {
+    if (!(me.admin || me.p_entrega)) return negado();
+    const fid = alvo(parseInt(body.funcionario_id)), u = Number(body.usd);
+    if (!fid || !(u > 0)) return json({ erro: 'Dados inválidos' });
+    if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
+    await env.DB.prepare('INSERT INTO entregas (funcionario_id, usd, obs, criado_por, criado) VALUES (?, ?, ?, ?, ?)')
+      .bind(fid, r2(u), String(body.obs || '').trim(), me.id, now).run();
+    return json({ ok: true });
+  }
+
+  const del = path.match(/^(cambio|entrega)\/(\d+)$/);
+  if (m === 'DELETE' && del) {
+    if (!(me.admin || me.p_excluir)) return negado();
+    const tb = del[1] === 'cambio' ? 'cambios' : 'entregas';
+    await env.DB.prepare('DELETE FROM ' + tb + ' WHERE id=?' + (vt(me) ? '' : ' AND funcionario_id=' + me.id)).bind(parseInt(del[2])).run();
+    return json({ ok: true });
+  }
+
+  if (m === 'POST' && (path === 'fechar' || path === 'apagar-tudo')) {
+    if (!me.admin) return negado();
+    if (path === 'apagar-tudo') {
+      if (body.confirmar !== 'APAGAR') return json({ erro: 'Confirmação inválida' });
+      await env.DB.batch(['DELETE FROM cambios', 'DELETE FROM entregas', 'DELETE FROM fechamentos', 'UPDATE funcionarios SET saldo_inicial=0'].map(q => env.DB.prepare(q)));
+      return json({ ok: true });
+    }
+    const fs = (await env.DB.prepare(`SELECT f.id, f.nome, f.saldo_inicial,
+      COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) AS usd,
+      COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
+      COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id),0) AS entregue,
+      (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd FROM funcionarios f ORDER BY f.nome`).all()).results;
+    const funcs = fs.map(x => ({ id: x.id, nome: x.nome, saldo_anterior: r2(x.saldo_inicial), usd: r2(x.usd), reais: r2(x.reais), entregue: r2(x.entregue), qtd: x.qtd, saldo: r2(x.saldo_inicial + x.usd - x.entregue) }));
+    const soma = (k) => r2(funcs.reduce((a, x) => a + x[k], 0));
+    const resumo = { usd: soma('usd'), reais: soma('reais'), entregue: soma('entregue'), qtd: funcs.reduce((a, x) => a + x.qtd, 0), funcs };
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO fechamentos (resumo, criado_por, criado) VALUES (?, ?, ?)').bind(JSON.stringify(resumo), me.id, now),
+      ...funcs.map(x => env.DB.prepare('UPDATE funcionarios SET saldo_inicial=? WHERE id=?').bind(x.saldo, x.id)),
+      env.DB.prepare('DELETE FROM cambios'), env.DB.prepare('DELETE FROM entregas'),
+    ]);
+    return json({ ok: true });
+  }
+
+  // cadastro de funcionários — só administrador
+  const fm = path.match(/^funcionario(?:\/(\d+))?$/);
+  if (fm) {
+    if (!me.admin) return negado();
+    const id = fm[1] ? parseInt(fm[1]) : null;
+    if (m === 'DELETE' && id) {
+      if (id === me.id) return json({ erro: 'Você não pode excluir a si mesmo' });
+      const n = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM cambios WHERE funcionario_id=?1) + (SELECT COUNT(*) FROM entregas WHERE funcionario_id=?1) AS n').bind(id).first();
+      const si = await env.DB.prepare('SELECT saldo_inicial FROM funcionarios WHERE id=?').bind(id).first();
+      if (n.n > 0 || (si && si.saldo_inicial)) return json({ erro: 'Este funcionário tem saldo ou lançamentos. Zere o saldo antes de excluir.' });
+      await env.DB.batch([env.DB.prepare('DELETE FROM sessoes WHERE funcionario_id=?').bind(id), env.DB.prepare('DELETE FROM funcionarios WHERE id=?').bind(id)]);
+      return json({ ok: true });
+    }
+    if (m === 'POST' || (m === 'PUT' && id)) {
+      const nome = String(body.nome || '').trim();
+      const usuario = String(body.usuario || '').trim().toLowerCase() || null;
+      const senha = String(body.senha || '');
+      const p = ['admin', 'p_cambio', 'p_entrega', 'p_excluir', 'p_ver_todos'].map(k => body[k] ? 1 : 0);
+      if (!nome) return json({ erro: 'Informe o nome' });
+      if (usuario === 'admin') return json({ erro: 'O usuário "admin" é reservado' });
+      if (usuario && !/^[a-z0-9._-]{2,30}$/.test(usuario)) return json({ erro: 'Usuário: use só letras, números, ponto ou traço' });
+      if (usuario) {
+        const dup = await env.DB.prepare('SELECT id FROM funcionarios WHERE usuario=? AND id<>?').bind(usuario, id || 0).first();
+        if (dup) return json({ erro: 'Esse usuário já existe' });
+      }
+      if (senha && senha.length < 4) return json({ erro: 'A senha precisa ter pelo menos 4 caracteres' });
+      if (id === me.id && !p[0]) return json({ erro: 'Você não pode tirar o seu próprio acesso de administrador' });
+      if (m === 'POST') {
+        if (usuario && !senha) return json({ erro: 'Informe uma senha para o usuário' });
+        const salt = rand(16), hash = usuario ? await hashSenha(senha, salt) : null;
+        await env.DB.prepare('INSERT INTO funcionarios (nome, usuario, senha_hash, salt, admin, p_cambio, p_entrega, p_excluir, p_ver_todos, criado) VALUES (?,?,?,?,?,?,?,?,?,?)')
+          .bind(nome, usuario, hash, salt, ...p, now).run();
+      } else {
+        const atual = await env.DB.prepare('SELECT senha_hash FROM funcionarios WHERE id=?').bind(id).first();
+        if (!atual) return json({ erro: 'Funcionário não encontrado' });
+        if (usuario && !senha && !atual.senha_hash) return json({ erro: 'Informe uma senha para o usuário' });
+        const ops = [env.DB.prepare('UPDATE funcionarios SET nome=?, usuario=?, admin=?, p_cambio=?, p_entrega=?, p_excluir=?, p_ver_todos=? WHERE id=?').bind(nome, usuario, ...p, id)];
+        if (senha) { const salt = rand(16); ops.push(env.DB.prepare('UPDATE funcionarios SET senha_hash=?, salt=? WHERE id=?').bind(await hashSenha(senha, salt), salt, id)); }
+        if (!usuario) ops.push(env.DB.prepare('UPDATE funcionarios SET senha_hash=NULL WHERE id=?').bind(id));
+        if (senha || !usuario) ops.push(env.DB.prepare('DELETE FROM sessoes WHERE funcionario_id=?').bind(id));
+        await env.DB.batch(ops);
+      }
+      return json({ ok: true });
+    }
+  }
+  return json({ erro: 'Não encontrado' }, 404);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    await init(env);
+
+    if (url.pathname === '/login' && req.method === 'POST') {
+      const f = await req.formData();
+      const usuario = String(f.get('usuario') || '').trim().toLowerCase(), senha = String(f.get('senha') || '');
+      let fid = null;
+      if (usuario === 'admin') {
+        if (env.PASSWORD && igual(senha, env.PASSWORD)) fid = 0;
+      } else if (usuario) {
+        const u = await env.DB.prepare('SELECT id, senha_hash, salt FROM funcionarios WHERE usuario=?').bind(usuario).first();
+        if (u && u.senha_hash && igual(await hashSenha(senha, u.salt), u.senha_hash)) fid = u.id;
+      }
+      if (fid === null) return html(LOGIN(true));
+      const tk = rand(32), exp = new Date(Date.now() + 30 * 864e5).toISOString();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM sessoes WHERE expira < ?').bind(new Date().toISOString()),
+        env.DB.prepare('INSERT INTO sessoes (token, funcionario_id, expira) VALUES (?, ?, ?)').bind(tk, fid, exp),
+      ]);
+      return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=' + tk + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000' } });
+    }
+    if (url.pathname === '/logout') {
+      const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)jp=([a-f0-9]{64})/);
+      if (m) await env.DB.prepare('DELETE FROM sessoes WHERE token=?').bind(m[1]).run();
+      return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
+    }
+
+    const me = await usuarioAtual(req, env);
+    if (url.pathname.startsWith('/api/')) {
+      if (!me) return json({ erro: 'login' }, 401);
+      return api(req, env, url.pathname.slice(5), me);
+    }
+    return html(me ? APP : LOGIN(false));
+  },
+};
