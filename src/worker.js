@@ -1,7 +1,7 @@
-// JR Intermediações v18
+// JR Intermediações v19
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v18';
+const VERSION = 'v19';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -176,6 +176,8 @@ function diaHoje(){$('c-dia').value=ymd(new Date());listaCambio()}
 function diaTodos(){$('c-dia').value='';listaCambio()}
 function listaCambio(){
  var dia=$('c-dia').value,f=$('c-func').value?parseInt($('c-func').value):null,u=0,r=0,n=0,h='',ex=pode('p_excluir');
+ if(todos()&&!f){$('c-tot').style.display='none';$('c-titulo').textContent='Lançamentos';$('c-lista').innerHTML='<div class="muted">Escolha o funcionário acima para ver os lançamentos dele.</div>';return}
+ $('c-tot').style.display='';
  var L=[];D.cambios.forEach(function(c){if(f&&c.funcionario_id!==f)return;if(dia&&ymd(c.criado)!==dia)return;L.push({k:'c',x:c})});
  D.entregas.forEach(function(e){if(f&&e.funcionario_id!==f)return;if(dia&&ymd(e.criado)!==dia)return;L.push({k:'e',x:e})});
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
