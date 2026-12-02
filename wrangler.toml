@@ -4,6 +4,10 @@ compatibility_date = "2026-11-01"
 keep_vars = true
 workers_dev = true
 preview_urls = false
+routes = [
+  { pattern = "pixjr.org", custom_domain = true },
+  { pattern = "www.pixjr.org", custom_domain = true }
+]
 
 [[d1_databases]]
 binding = "DB"

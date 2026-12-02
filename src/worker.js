@@ -1,7 +1,7 @@
-// JR Intermediações v26
+// JR Intermediações v27
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v26';
+const VERSION = 'v27';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
