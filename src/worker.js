@@ -1,7 +1,7 @@
-// JR Intermediações v22
+// JR Intermediações v23
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v22';
+const VERSION = 'v23';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -89,6 +89,8 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .per label{margin:0;font-size:13px}.per input{padding:9px;font-size:14px;min-width:0}
 .per-b{grid-column:1/-1;display:flex;gap:8px}
 @media(min-width:700px){.per{grid-template-columns:auto 180px auto 180px auto;justify-content:start}.per-b{grid-column:auto}}
+.sx{position:fixed;inset:0;z-index:20;background:rgba(5,8,12,.85);display:flex;align-items:center;justify-content:center;padding:16px}
+.sx .card{width:100%;max-width:360px}
 .filtro{display:flex;gap:8px;align-items:center;margin-bottom:12px}.filtro input{flex:1}
 .muted{color:var(--muted);font-size:14px}
 .h{font-weight:700;margin-bottom:4px}
@@ -130,7 +132,8 @@ function nomeF(id){for(var i=0;i<D.funcionarios.length;i++)if(D.funcionarios[i].
 function tab(t){var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].classList.toggle('on',b[i].dataset.t===t);var s=document.querySelectorAll('section');for(var k=0;k<s.length;k++)s[k].classList.toggle('on',s[k].id==='t-'+t);if(t==='cambio')$('c-data').textContent=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
 function opts(sel,comSaldo,vazio){var h=vazio?'<option value="">'+vazio+'</option>':'';D.funcionarios.forEach(function(f){h+='<option value="'+f.id+'">'+esc(f.nome)+(comSaldo?' — '+usd(f.saldo):'')+'</option>'});var v=$(sel).value;$(sel).innerHTML=h;if(v)$(sel).value=v}
 function render(){
- $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br>'+(D.como?'':'<a href="/logout">Sair</a>');
+ $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br>'+(D.como?'':(D.me.id?'<a href="#" onclick="abrirSenha(false);return false">Trocar senha</a> · ':'')+'<a href="/logout">Sair</a>');
+ if(D.me.trocar_senha&&!D.como)abrirSenha(true);
  $('banner').style.display=D.como?'':'none';$('banner').innerHTML='Você está vendo como <b>'+esc(D.me.nome)+'</b><a href="/voltar">Voltar ao administrador</a>';
  var vis={saldos:1,cambio:pode('p_cambio'),hist:1,func:D.me.admin,fech:D.me.admin};
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
@@ -203,6 +206,9 @@ function limparFunc(){$('f-id').value='';$('f-nome').value='';$('f-user').value=
 function editFunc(id){var f;D.funcionarios.forEach(function(x){if(x.id===id)f=x});if(!f)return;$('f-id').value=f.id;$('f-nome').value=f.nome;$('f-user').value=f.usuario||'';$('f-senha').value='';$('f-senha').placeholder='Deixe vazio para manter a senha';PERMS.forEach(function(p){$('f-'+p[0]).checked=!!f[p[0]]});$('f-titulo').textContent='Editar '+f.nome;$('f-cancel').style.display='';window.scrollTo(0,0)}
 function salvarFunc(ev){ev.preventDefault();var b={nome:$('f-nome').value.trim(),usuario:$('f-user').value.trim().toLowerCase(),senha:$('f-senha').value};if(!b.nome)return alert('Informe o nome');PERMS.forEach(function(p){b[p[0]]=$('f-'+p[0]).checked?1:0});var id=$('f-id').value;api(id?'PUT':'POST','funcionario'+(id?'/'+id:''),b).then(function(){msg(id?'Funcionário atualizado':'Funcionário cadastrado');limparFunc();carregar()})}
 function entrarComo(id){api('POST','entrar-como/'+id).then(function(){location.href='/'})}
+function abrirSenha(obr){$('sx').style.display='flex';$('sx-t').textContent=obr?'Crie sua senha':'Trocar senha';$('sx-m').textContent=obr?'É o seu primeiro acesso. Crie uma senha nova para continuar.':'Digite a senha nova duas vezes.';$('sx-c').style.display=obr?'none':'';$('sx-1').value=$('sx-2').value='';$('sx-1').focus()}
+function fecharSenha(){$('sx').style.display='none'}
+function salvarSenha(ev){ev.preventDefault();var a=$('sx-1').value,b=$('sx-2').value;if(a.length<4)return alert('A senha precisa ter pelo menos 4 caracteres');if(a!==b)return alert('As duas senhas não são iguais');api('POST','minha-senha',{senha:a}).then(function(){$('sx').style.display='none';msg('Senha trocada');carregar()})}
 function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
 function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
@@ -217,7 +223,7 @@ const APP = HEAD
  + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()" onclick="abrirCal(this)"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><div class="seg"><button type="button" id="m-ent" class="on" onclick="modo(\'ent\')">Entrada</button><button type="button" id="m-sai" class="sai" onclick="modo(\'sai\')">Saída</button></div><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row" id="c-row"><div><label for="c-cli" id="c-cli-l">Cliente</label><input id="c-cli" placeholder="Nome"></div><div id="c-cot-box"><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn" id="c-btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
  + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="per"><label for="h-de">De</label><input type="date" id="h-de" onchange="hist()" onclick="abrirCal(this)"><label for="h-ate">Até</label><input type="date" id="h-ate" onchange="hist()" onclick="abrirCal(this)"><div class="per-b"><button type="button" class="btn sm ghost" onclick="perHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="perTodos()">Todos</button></div></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os lançamentos, saídas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
  + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
- + '</main>' + SIGN + '<div class="msg" id="msg"></div><script>' + APP_JS + '</script></body></html>';
+ + '</main>' + SIGN + '<div class="sx" id="sx" style="display:none"><form class="card" onsubmit="salvarSenha(event)"><div class="h" id="sx-t">Trocar senha</div><div class="muted" id="sx-m"></div><label for="sx-1">Senha nova</label><input type="password" id="sx-1" autocomplete="new-password"><label for="sx-2">Repita a senha nova</label><input type="password" id="sx-2" autocomplete="new-password"><button class="btn">Salvar senha</button><button type="button" class="btn ghost" id="sx-c" onclick="fecharSenha()">Cancelar</button></form></div>' + '<div class="msg" id="msg"></div><script>' + APP_JS + '</script></body></html>';
 
 // ---------- banco ----------
 let ready = false;
@@ -232,6 +238,7 @@ async function init(env) {
   ]);
   try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN tipo TEXT DEFAULT 'entrega'").run(); } catch (e) {}
   try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN status TEXT DEFAULT 'ok'").run(); } catch (e) {}
+  try { await env.DB.prepare("ALTER TABLE funcionarios ADD COLUMN trocar_senha INTEGER DEFAULT 1").run(); } catch (e) {}
   ready = true;
 }
 
@@ -256,7 +263,7 @@ async function usuarioAtual(req, env) {
   const s = await env.DB.prepare('SELECT funcionario_id, expira FROM sessoes WHERE token=?').bind(m[1]).first();
   if (!s || s.expira < new Date().toISOString()) return null;
   if (s.funcionario_id === 0) return MASTER;
-  const f = await env.DB.prepare('SELECT id, nome, admin, p_cambio, p_entrega, p_excluir, p_ver_todos FROM funcionarios WHERE id=? AND usuario IS NOT NULL').bind(s.funcionario_id).first();
+  const f = await env.DB.prepare('SELECT id, nome, admin, p_cambio, p_entrega, p_excluir, p_ver_todos, trocar_senha FROM funcionarios WHERE id=? AND usuario IS NOT NULL').bind(s.funcionario_id).first();
   return f || null;
 }
 
@@ -278,6 +285,16 @@ async function meuFid(env, me) {
 }
 
 async function api(req, env, path, me) {
+  if (me.trocar_senha && path !== 'dados' && path !== 'minha-senha') return json({ erro: 'Troque sua senha primeiro' }, 403);
+  if (req.method === 'POST' && path === 'minha-senha') {
+    if (!me.id) return json({ erro: 'A senha do administrador principal é trocada no Cloudflare' });
+    const b = await req.json().catch(() => ({}));
+    const senha = String(b.senha || '');
+    if (senha.length < 4) return json({ erro: 'A senha precisa ter pelo menos 4 caracteres' });
+    const salt = rand(16);
+    await env.DB.prepare('UPDATE funcionarios SET senha_hash=?, salt=?, trocar_senha=0 WHERE id=?').bind(await hashSenha(senha, salt), salt, me.id).run();
+    return json({ ok: true });
+  }
   const now = new Date().toISOString();
   const m = req.method;
   const negado = () => json({ erro: 'Você não tem permissão para isso' }, 403);
@@ -421,7 +438,7 @@ async function api(req, env, path, me) {
         if (!atual) return json({ erro: 'Funcionário não encontrado' });
         if (usuario && !senha && !atual.senha_hash) return json({ erro: 'Informe uma senha para o usuário' });
         const ops = [env.DB.prepare('UPDATE funcionarios SET nome=?, usuario=?, admin=?, p_cambio=?, p_entrega=?, p_excluir=?, p_ver_todos=? WHERE id=?').bind(nome, usuario, ...p, id)];
-        if (senha) { const salt = rand(16); ops.push(env.DB.prepare('UPDATE funcionarios SET senha_hash=?, salt=? WHERE id=?').bind(await hashSenha(senha, salt), salt, id)); }
+        if (senha) { const salt = rand(16); ops.push(env.DB.prepare('UPDATE funcionarios SET senha_hash=?, salt=?, trocar_senha=1 WHERE id=?').bind(await hashSenha(senha, salt), salt, id)); }
         if (!usuario) ops.push(env.DB.prepare('UPDATE funcionarios SET senha_hash=NULL WHERE id=?').bind(id));
         if (senha || !usuario) ops.push(env.DB.prepare('DELETE FROM sessoes WHERE funcionario_id=?').bind(id));
         await env.DB.batch(ops);
