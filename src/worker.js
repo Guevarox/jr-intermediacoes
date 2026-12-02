@@ -1,7 +1,7 @@
-// JR Intermediações v42
+// JR Intermediações v43
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v42';
+const VERSION = 'v43';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -278,7 +278,7 @@ function render(){
 }
 function pintaCot(){var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(!ct)return;
  function q(nm,x,extra){if(!x)return '';var pc=x.p;return '<span class="q"><span class="lb">'+nm+(extra||'')+'</span><span class="r"><b>R$ '+F4.format(x.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲':'▼')+F2.format(Math.abs(pc))+'%</span>':'')+'</span></span>'}
- $('cot').innerHTML=q('Dólar',ct.dolar,ct.dolar&&ct.dolar.fechado?' <small>· fechado</small>':'')+q('USDT',ct.usdt)+'<small class="hr">'+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>';
+ $('cot').innerHTML=q('Dólar internacional',ct.dolar,ct.dolar&&ct.dolar.fechado?' <small>· fechado</small>':'')+q('USDT',ct.usdt)+'<small class="hr">'+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>';
 }
 
 var MR=0;
