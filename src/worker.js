@@ -1,7 +1,7 @@
-// JR Intermediações v15
+// JR Intermediações v16
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v15';
+const VERSION = 'v16';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -25,12 +25,17 @@ header a{color:var(--accent);text-decoration:none}
 nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 nav button{flex:0 0 auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:8px 14px;font-size:14px;cursor:pointer}
 nav button.on{background:var(--accent);border-color:var(--accent);color:#04201d;font-weight:600}
-main{max-width:720px;margin:0 auto;padding:16px}
+main{max-width:1000px;margin:0 auto;padding:16px}
 section{display:none}section.on{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+#resumo,#h-resumo{grid-template-columns:repeat(2,1fr)}
+@media(min-width:700px){#resumo{grid-template-columns:repeat(4,1fr)}#h-resumo{grid-template-columns:repeat(5,1fr)}}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
-.stat b{display:block;font-size:20px;margin-top:4px}.stat span{color:var(--muted);font-size:13px}
+.stat b{display:block;font-size:20px;margin-top:4px}.stat span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl tr.lk{cursor:pointer}.tbl tr.lk:hover td{background:rgba(255,255,255,.03)}
+.ver{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
 label.ck input{width:20px;height:20px}
@@ -127,9 +132,9 @@ function render(){
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
  document.querySelector('nav [data-t=hist]').textContent=todos()?'Por funcionário':'Meus lançamentos';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
- $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Seus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div><div class="stat"><span>Lançamentos hoje</span><b>'+tc+'</b></div>';
- var h='';D.funcionarios.forEach(function(f){h+='<tr><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+f.qtd+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td></tr>'});
- if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Lançamentos</th><th class="n">Reais pagos</th><th class="n">Saldo US$</th></tr></thead><tbody>'+h+'</tbody></table></div>';
+ $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Com funcionários':'Seus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div><div class="stat"><span>Lançamentos hoje</span><b>'+tc+'</b></div>';
+ var h='';D.funcionarios.forEach(function(f){h+='<tr class="lk" onclick="verLista('+f.id+')"><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+f.qtd+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td><td class="x"><button class="ver" onclick="verLista('+f.id+')">Ver</button></td></tr>'});
+ if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Qtd</th><th class="n">Reais pagos</th><th class="n">Saldo US$</th><th class="x"></th></tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-saldos').innerHTML=h||'<div class="muted">'+(D.me.admin?'Cadastre os funcionários na aba Funcionários.':'Nada ainda.')+'</div>';
  $('c-func-box').style.display=todos()?'':'none';$('e-func-box').style.display=todos()?'':'none';
  opts('c-func',false,'Escolha o funcionário');opts('e-func',true,'Escolha o funcionário');
@@ -143,6 +148,7 @@ function render(){
  hist();calc();listaCambio();
 }
 function verF(id){HF=id;hist()}
+function verLista(id){HF=todos()?id:D.me.id;tab('hist');hist();window.scrollTo(0,0)}
 function hist(){
  if(!todos())HF=D.me.id;
  var f=HF,L=[],ex=pode('p_excluir');
