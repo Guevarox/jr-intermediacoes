@@ -1,7 +1,7 @@
-// JR Intermediações v36
+// JR Intermediações v37
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v36';
+const VERSION = 'v37';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -268,8 +268,10 @@ function render(){
  $('aprov').style.display=pend.length?'':'none';$('aprov-lista').innerHTML=ph;
  document.querySelector('nav [data-t=saldos]').textContent='Saldos'+(D.me.admin&&pend.length?' ('+pend.length+')':'');
   if(D.me.admin)extrato();$('r-disp').textContent=brl(D.reais_disp||0);$('c-disp').style.display=D.me.admin?'':'none';if(D.me.admin)$('c-disp').innerHTML='Reais disponíveis: <b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b>';
-  var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(ct){var pc=ct.p;$('cot').innerHTML='<span>Dólar hoje</span><b>R$ '+F4.format(ct.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲ ':'▼ ')+F2.format(Math.abs(pc))+'%</span>':'')+'<small>atualizado '+new Date(ct.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</small>'}
+  pintaCot();
  hist();calc();listaCambio();
+}
+function pintaCot(){var ct=D.cotacao;$('cot').style.display=ct?'':'none';if(ct){var pc=ct.p;$('cot').innerHTML='<span>Dólar hoje</span><b>R$ '+F4.format(ct.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲ ':'▼ ')+F2.format(Math.abs(pc))+'%</span>':'')+'<small>atualizado '+new Date(ct.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>'}
 }
 var MR=0;
 function modoR(m){MR=m;$('r-add').classList.toggle('on',!m);$('r-sub').classList.toggle('on',!!m);$('r-btn').textContent=m?'Retirar':'Salvar'}
@@ -345,7 +347,9 @@ function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','func
 function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
 var POLL=0;function atualizar(){if(document.hidden||POLL)return;POLL=1;fetch('/api/dados',{cache:'no-store'}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j&&!j.erro){D=j;render()}}).catch(function(){}).then(function(){POLL=0})}
-setInterval(atualizar,5000);document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
+setInterval(atualizar,5000);
+var CP=0;function atCot(){if(document.hidden||CP)return;CP=1;fetch('/cotacao',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.usd_brl){D.cotacao={v:j.usd_brl,p:j.variacao,at:j.at};pintaCot()}}).catch(function(){}).then(function(){CP=0})}
+setInterval(atCot,2000);document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
 permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-ate').value=ymd(new Date());carregar();
 `;
 
@@ -410,15 +414,17 @@ const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
-let COT = { v: null, p: null, t: 0, at: null };
+let COT = { v: null, p: null, t: 0, at: null }, COT_ERR = 0;
 async function cotacao() {
-  if (COT.v && Date.now() - COT.t < 30000) return COT;
+  if (COT.v && Date.now() - COT.t < 2000) return COT;
+  if (Date.now() - COT_ERR < 20000 && COT.v) return COT;
   const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
   try {
     const r = await Promise.race([fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { headers: { 'user-agent': 'jr-intermediacoes' } }), tm(3000)]);
+    if (!r.ok) throw new Error('http ' + r.status);
     const j = await r.json(); const q = j && j.USDBRL;
     if (q && Number(q.bid) > 0) { COT = { v: Number(q.bid), p: Number(q.pctChange), t: Date.now(), at: new Date(Number(q.timestamp) * 1000 || Date.now()).toISOString() }; return COT; }
-  } catch (e) {}
+  } catch (e) { COT_ERR = Date.now(); if (COT.v) return COT; }
   try {
     const r = await Promise.race([fetch('https://open.er-api.com/v6/latest/USD'), tm(3000)]);
     const j = await r.json();
