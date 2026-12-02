@@ -1,7 +1,7 @@
-// JR Intermediações v21
+// JR Intermediações v22
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v21';
+const VERSION = 'v22';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -269,7 +269,7 @@ const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 // ---------- API ----------
 async function meuFid(env, me) {
   if (me.id) return me.id;
-  let r = await env.DB.prepare("SELECT id FROM funcionarios WHERE usuario IS NULL AND nome='ADMINISTRADOR' ORDER BY id LIMIT 1").first();
+  let r = await env.DB.prepare("SELECT id FROM funcionarios WHERE admin=1 ORDER BY id LIMIT 1").first();
   if (!r) {
     await env.DB.prepare("INSERT INTO funcionarios (nome, usuario, admin, p_cambio, p_entrega, p_excluir, p_ver_todos, criado) VALUES ('ADMINISTRADOR', NULL, 1, 1, 1, 1, 1, ?)").bind(new Date().toISOString()).run();
     r = await env.DB.prepare("SELECT id FROM funcionarios WHERE usuario IS NULL AND nome='ADMINISTRADOR' ORDER BY id LIMIT 1").first();
