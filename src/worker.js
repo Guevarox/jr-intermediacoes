@@ -1,14 +1,14 @@
-// JR Intermediações v19
+// JR Intermediações v20
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v19';
+const VERSION = 'v20';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
 const PERMS = [
   ['p_cambio', 'Fazer lançamentos'],
   ['p_excluir', 'Excluir lançamentos'],
-  ['p_ver_todos', 'Ver e lançar por todos os funcionários'],
+  ['p_ver_todos', 'Ver os lançamentos de todos os funcionários'],
   ['admin', 'Administrador (cadastra funcionários e permissões)'],
 ];
 
@@ -136,9 +136,9 @@ function render(){
  var h='';D.funcionarios.forEach(function(f){h+='<tr class="lk" onclick="verLista('+f.id+')"><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+f.qtd+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td><td class="x"><button class="ver" onclick="verLista('+f.id+')">Ver</button></td></tr>'});
  if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Qtd</th><th class="n">Reais pagos</th><th class="n">Saldo US$</th><th class="x"></th></tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-saldos').innerHTML=h||'<div class="muted">'+(D.me.admin?'Cadastre os funcionários na aba Funcionários.':'Nada ainda.')+'</div>';
- $('c-func-box').style.display=todos()?'':'none';
+ 
  opts('c-func',false,'Escolha o funcionário');
- if(!todos()&&D.me.id){$('c-func').value=D.me.id;0}
+ $('c-func-box').style.display='none';
  if(D.me.admin){var xh='';D.fechamentos.forEach(function(x){var r=JSON.parse(x.resumo||'{}');xh+='<div class="row"><div><div class="t">'+dt(x.criado)+'</div><div class="s">'+r.qtd+' lançamento(s) · recebido '+usd(r.usd)+' · pago '+brl(r.reais)+' · saídas '+usd(r.entregue)+'</div><div class="s">'+(r.funcs||[]).map(function(f){return esc(f.nome)+': '+usd(f.saldo)}).join(' · ')+'</div></div></div>'});$('lista-fech').innerHTML=xh||'<div class="muted">Nenhum fechamento ainda.</div>'}
  if(D.me.admin){var fh='';D.funcionarios.forEach(function(f){var ps=[];PERMS.forEach(function(p){if(f[p[0]])ps.push(p[1].split(' (')[0])});fh+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+(f.usuario?'Usuário: '+esc(f.usuario):'Sem acesso ao sistema')+' · saldo '+usd(f.saldo)+'</div>'+(ps.length?'<div class="s">'+esc(ps.join(' · '))+'</div>':'')+'</div><div class="acts">'+(f.usuario&&f.id!==D.me.id?'<button class="edit as" onclick="entrarComo('+f.id+')">Entrar</button>':'')+'<button class="edit" onclick="editFunc('+f.id+')">Editar</button><button class="del" onclick="delFunc('+f.id+')">Excluir</button></div></div>'});$('lista-func').innerHTML=fh||'<div class="muted">Nenhum funcionário ainda.</div>'}
   var pend=D.entregas.filter(function(e){return e.status==='pendente'}),ph='';
@@ -175,9 +175,7 @@ function abrirCal(el){try{el.showPicker&&el.showPicker()}catch(e){}}
 function diaHoje(){$('c-dia').value=ymd(new Date());listaCambio()}
 function diaTodos(){$('c-dia').value='';listaCambio()}
 function listaCambio(){
- var dia=$('c-dia').value,f=$('c-func').value?parseInt($('c-func').value):null,u=0,r=0,n=0,h='',ex=pode('p_excluir');
- if(todos()&&!f){$('c-tot').style.display='none';$('c-titulo').textContent='Lançamentos';$('c-lista').innerHTML='<div class="muted">Escolha o funcionário acima para ver os lançamentos dele.</div>';return}
- $('c-tot').style.display='';
+ var dia=$('c-dia').value,f=D.me.fid,u=0,r=0,n=0,h='',ex=pode('p_excluir');
  var L=[];D.cambios.forEach(function(c){if(f&&c.funcionario_id!==f)return;if(dia&&ymd(c.criado)!==dia)return;L.push({k:'c',x:c})});
  D.entregas.forEach(function(e){if(f&&e.funcionario_id!==f)return;if(dia&&ymd(e.criado)!==dia)return;L.push({k:'e',x:e})});
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
@@ -186,14 +184,13 @@ function listaCambio(){
   else{if(eok(c))u-=c.usd;h+='<tr'+(eok(c)?'':' class="dim"')+'><td class="nm ent">'+(c.tipo==='saida'?'Saída':'Saída')+(c.obs&&c.obs.toUpperCase()!=='ENTREGOU AO DONO'?'<span class="sm">'+esc(c.obs)+'</span>':'')+stTag(c)+'</td><td class="n"></td><td class="n ent">−'+F2.format(c.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+c.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody><tfoot><tr><td>Total</td><td></td><td class="n">'+F2.format(u)+'</td><td class="n">'+F2.format(r)+'</td>'+(ex?'<td></td>':'')+'</tr></tfoot></table></div>';
  $('c-tot').innerHTML='<div class="stat"><span>Total em dólar</span><b>'+usd(u)+'</b></div><div class="stat"><span>Total em reais</span><b>'+brl(r)+'</b></div><div class="stat"><span>Lançamentos</span><b>'+n+'</b></div>';
- var nm=f?nomeF(f):(todos()?'todos os funcionários':'');
- $('c-titulo').textContent='Lançamentos'+(nm?' de '+nm:'')+(dia?' em '+dia.split('-').reverse().join('/'):' (todas as datas)');
+ $('c-titulo').textContent='Meus lançamentos'+(dia?' em '+dia.split('-').reverse().join('/'):' (todas as datas)');
  $('c-lista').innerHTML=h||'<div class="muted">Nenhum lançamento'+(dia?' nesta data':'')+'.</div>';
 }
 function calc(){var u=num($('c-usd').value);if(MODO==='sai'){$('c-total').innerHTML='<small>Saída em dólar</small>−'+usd(u);return}var r=Math.round(num($('c-cot').value)*u*100)/100;$('c-total').innerHTML='<small>Total em reais</small>'+brl(r)}
 var MODO='ent';
 function modo(m){MODO=m;var s=m==='sai';$('m-ent').classList.toggle('on',!s);$('m-sai').classList.toggle('on',s);$('c-cot-box').style.display=s?'none':'';$('c-row').classList.toggle('sai',s);$('c-total').classList.toggle('sai',s);$('c-cli-l').textContent=s?'Motivo':'Cliente';$('c-cli').placeholder=s?'Ex: pagamento, despesa':'Nome';$('c-btn').textContent=s?'Salvar saída':'Salvar lançamento';calc()}
-function salvarCambio(ev){ev.preventDefault();var f=$('c-func').value,cot=num($('c-cot').value),u=num($('c-usd').value);if(!f)return alert('Escolha o funcionário');if(MODO==='sai'){if(u<=0)return alert('Informe o valor da saída em dólar');return api('POST','saida',{funcionario_id:parseInt(f),usd:u,obs:$('c-cli').value.trim()}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Saída salva');carregar()})}if(cot<=0||u<=0)return alert('Preencha a taxa e o valor em dólar');api('POST','cambio',{funcionario_id:parseInt(f),cliente:$('c-cli').value.trim(),cotacao:cot,usd:u}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Salvo');carregar()})}
+function salvarCambio(ev){ev.preventDefault();var f=D.me.fid,cot=num($('c-cot').value),u=num($('c-usd').value);if(!f)return alert('Escolha o funcionário');if(MODO==='sai'){if(u<=0)return alert('Informe o valor da saída em dólar');return api('POST','saida',{funcionario_id:parseInt(f),usd:u,obs:$('c-cli').value.trim()}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Saída salva');carregar()})}if(cot<=0||u<=0)return alert('Preencha a taxa e o valor em dólar');api('POST','cambio',{funcionario_id:parseInt(f),cliente:$('c-cli').value.trim(),cotacao:cot,usd:u}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Salvo');carregar()})}
 function permsForm(){var h='';PERMS.forEach(function(p){h+='<label class="ck"><input type="checkbox" id="f-'+p[0]+'">'+p[1]+'</label>'});$('f-perms').innerHTML=h}
 function limparFunc(){$('f-id').value='';$('f-nome').value='';$('f-user').value='';$('f-senha').value='';PERMS.forEach(function(p){$('f-'+p[0]).checked=p[0]==='p_cambio'});$('f-titulo').textContent='Novo funcionário';$('f-cancel').style.display='none';$('f-senha').placeholder='Senha de acesso'}
 function editFunc(id){var f;D.funcionarios.forEach(function(x){if(x.id===id)f=x});if(!f)return;$('f-id').value=f.id;$('f-nome').value=f.nome;$('f-user').value=f.usuario||'';$('f-senha').value='';$('f-senha').placeholder='Deixe vazio para manter a senha';PERMS.forEach(function(p){$('f-'+p[0]).checked=!!f[p[0]]});$('f-titulo').textContent='Editar '+f.nome;$('f-cancel').style.display='';window.scrollTo(0,0)}
@@ -263,12 +260,23 @@ const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
+async function meuFid(env, me) {
+  if (me.id) return me.id;
+  let r = await env.DB.prepare("SELECT id FROM funcionarios WHERE usuario IS NULL AND nome='ADMINISTRADOR' ORDER BY id LIMIT 1").first();
+  if (!r) {
+    await env.DB.prepare("INSERT INTO funcionarios (nome, usuario, admin, p_cambio, p_entrega, p_excluir, p_ver_todos, criado) VALUES ('ADMINISTRADOR', NULL, 1, 1, 1, 1, 1, ?)").bind(new Date().toISOString()).run();
+    r = await env.DB.prepare("SELECT id FROM funcionarios WHERE usuario IS NULL AND nome='ADMINISTRADOR' ORDER BY id LIMIT 1").first();
+  }
+  return r.id;
+}
+
 async function api(req, env, path, me) {
   const now = new Date().toISOString();
   const m = req.method;
   const negado = () => json({ erro: 'Você não tem permissão para isso' }, 403);
 
   if (m === 'GET' && path === 'dados') {
+    const myf = await meuFid(env, me);
     const so = vt(me) ? '' : ' WHERE f.id=' + me.id;
     const so2 = vt(me) ? '' : ' WHERE funcionario_id=' + me.id;
     const f = await env.DB.prepare(`SELECT f.id, f.nome, ${me.admin ? 'f.usuario, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos,' : ''}
@@ -280,15 +288,16 @@ async function api(req, env, path, me) {
     const e = await env.DB.prepare('SELECT * FROM entregas' + so2 + ' ORDER BY criado DESC').all();
     const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
-    return json({ me, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), cambios: c.results, entregas: e.results, fechamentos: fe });
+    const meOut = { ...me, fid: myf };
+    return json({ me: meOut, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
-  const alvo = (fid) => vt(me) ? fid : me.id;
+  const alvo = async () => meuFid(env, me);
 
   if (m === 'POST' && path === 'cambio') {
     if (!(me.admin || me.p_cambio)) return negado();
-    const fid = alvo(parseInt(body.funcionario_id)), cot = Number(body.cotacao), u = Number(body.usd);
+    const fid = await alvo(), cot = Number(body.cotacao), u = Number(body.usd);
     if (!fid || !(cot > 0) || !(u > 0)) return json({ erro: 'Dados inválidos' });
     if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
     await env.DB.prepare('INSERT INTO cambios (funcionario_id, cliente, cotacao, usd, reais, criado_por, criado) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -297,7 +306,7 @@ async function api(req, env, path, me) {
   }
   if (m === 'POST' && path === 'entrega') {
     if (!(me.admin || me.p_entrega)) return negado();
-    const fid = alvo(parseInt(body.funcionario_id)), u = Number(body.usd);
+    const fid = await alvo(), u = Number(body.usd);
     if (!fid || !(u > 0)) return json({ erro: 'Dados inválidos' });
     if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
     await env.DB.prepare('INSERT INTO entregas (funcionario_id, usd, obs, criado_por, criado) VALUES (?, ?, ?, ?, ?)')
@@ -307,7 +316,7 @@ async function api(req, env, path, me) {
 
   if (m === 'POST' && path === 'saida') {
     if (!(me.admin || me.p_cambio || me.p_entrega)) return negado();
-    const fid = alvo(parseInt(body.funcionario_id)), u = Number(body.usd);
+    const fid = await alvo(), u = Number(body.usd);
     if (!fid || !(u > 0)) return json({ erro: 'Dados inválidos' });
     if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
     await env.DB.prepare("INSERT INTO entregas (funcionario_id, usd, obs, tipo, status, criado_por, criado) VALUES (?, ?, ?, 'saida', ?, ?, ?)")
