@@ -1,7 +1,7 @@
-// JR Intermediações v4 — AurumSys
+// JR Intermediações v5 — AurumSys
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + ' · Desenvolvido por <a href="https://aurumsys.net" target="_blank" rel="noopener">AurumSys</a> · <a href="mailto:contact@aurumsys.net">contact@aurumsys.net</a> · +597 864-1010<br>© AurumSys. All rights reserved.</footer>';
 
@@ -320,9 +320,9 @@ export default {
       const f = await req.formData();
       const usuario = String(f.get('usuario') || '').trim().toLowerCase(), senha = String(f.get('senha') || '');
       let fid = null;
-      if (usuario === masterUser(env)) {
-        if (env.PASSWORD && igual(senha, env.PASSWORD)) fid = 0;
-      } else if (usuario) {
+      const mp = String(env.PASSWORD || '').trim();
+      if ((usuario === masterUser(env) || usuario === 'admin') && mp && igual(senha.trim(), mp)) fid = 0;
+      if (fid === null && usuario) {
         const u = await env.DB.prepare('SELECT id, senha_hash, salt FROM funcionarios WHERE usuario=?').bind(usuario).first();
         if (u && u.senha_hash && igual(await hashSenha(senha, u.salt), u.senha_hash)) fid = u.id;
       }
