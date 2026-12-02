@@ -1,7 +1,7 @@
-// JR Intermediações v5 — AurumSys
+// JR Intermediações v6 — AurumSys
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + ' · Desenvolvido por <a href="https://aurumsys.net" target="_blank" rel="noopener">AurumSys</a> · <a href="mailto:contact@aurumsys.net">contact@aurumsys.net</a> · +597 864-1010<br>© AurumSys. All rights reserved.</footer>';
 
@@ -40,6 +40,9 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
 .del,.edit{background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
 .del{color:var(--danger)}.edit{color:var(--accent)}
+.as{color:#e3b341}
+.banner{background:#2d1f10;color:#e3b341;text-align:center;padding:10px 16px;font-size:14px}
+.banner a{color:#fff;font-weight:700;margin-left:8px}
 .total{margin-top:12px;padding:14px;border-radius:10px;background:#0b2a27;border:1px solid var(--accent2);font-size:22px;font-weight:700;text-align:center}
 .total small{display:block;font-size:12px;color:var(--muted);font-weight:400}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -90,7 +93,8 @@ function nomeF(id){for(var i=0;i<D.funcionarios.length;i++)if(D.funcionarios[i].
 function tab(t){var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].classList.toggle('on',b[i].dataset.t===t);var s=document.querySelectorAll('section');for(var k=0;k<s.length;k++)s[k].classList.toggle('on',s[k].id==='t-'+t);if(t==='cambio')$('c-data').value=new Date().toLocaleString('pt-BR')}
 function opts(sel,comSaldo,vazio){var h=vazio?'<option value="">'+vazio+'</option>':'';D.funcionarios.forEach(function(f){h+='<option value="'+f.id+'">'+esc(f.nome)+(comSaldo?' — '+usd(f.saldo):'')+'</option>'});var v=$(sel).value;$(sel).innerHTML=h;if(v)$(sel).value=v}
 function render(){
- $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br><a href="/logout">Sair</a>';
+ $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br>'+(D.como?'':'<a href="/logout">Sair</a>');
+ $('banner').style.display=D.como?'':'none';$('banner').innerHTML='Você está vendo como <b>'+esc(D.me.nome)+'</b><a href="/voltar">Voltar ao administrador</a>';
  var vis={saldos:1,cambio:pode('p_cambio'),entrega:pode('p_entrega'),hist:1,func:D.me.admin,fech:D.me.admin};
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
@@ -101,7 +105,7 @@ function render(){
  opts('c-func',false,'Escolha o funcionário');opts('e-func',true,'Escolha o funcionário');
  if(!todos()&&D.me.id){$('c-func').value=D.me.id;$('e-func').value=D.me.id}
  if(D.me.admin){var xh='';D.fechamentos.forEach(function(x){var r=JSON.parse(x.resumo||'{}');xh+='<div class="row"><div><div class="t">'+dt(x.criado)+'</div><div class="s">'+r.qtd+' câmbio(s) · recebido '+usd(r.usd)+' · pago '+brl(r.reais)+' · entregue '+usd(r.entregue)+'</div><div class="s">'+(r.funcs||[]).map(function(f){return esc(f.nome)+': '+usd(f.saldo)}).join(' · ')+'</div></div></div>'});$('lista-fech').innerHTML=xh||'<div class="muted">Nenhum fechamento ainda.</div>'}
- if(D.me.admin){var fh='';D.funcionarios.forEach(function(f){var ps=[];PERMS.forEach(function(p){if(f[p[0]])ps.push(p[1].split(' (')[0])});fh+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+(f.usuario?'Usuário: '+esc(f.usuario):'Sem acesso ao sistema')+' · saldo '+usd(f.saldo)+'</div>'+(ps.length?'<div class="s">'+esc(ps.join(' · '))+'</div>':'')+'</div><div class="acts"><button class="edit" onclick="editFunc('+f.id+')">Editar</button><button class="del" onclick="delFunc('+f.id+')">Excluir</button></div></div>'});$('lista-func').innerHTML=fh||'<div class="muted">Nenhum funcionário ainda.</div>'}
+ if(D.me.admin){var fh='';D.funcionarios.forEach(function(f){var ps=[];PERMS.forEach(function(p){if(f[p[0]])ps.push(p[1].split(' (')[0])});fh+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+(f.usuario?'Usuário: '+esc(f.usuario):'Sem acesso ao sistema')+' · saldo '+usd(f.saldo)+'</div>'+(ps.length?'<div class="s">'+esc(ps.join(' · '))+'</div>':'')+'</div><div class="acts">'+(f.usuario&&f.id!==D.me.id?'<button class="edit as" onclick="entrarComo('+f.id+')">Entrar</button>':'')+'<button class="edit" onclick="editFunc('+f.id+')">Editar</button><button class="del" onclick="delFunc('+f.id+')">Excluir</button></div></div>'});$('lista-func').innerHTML=fh||'<div class="muted">Nenhum funcionário ainda.</div>'}
  hist();calc();
 }
 function verF(id){HF=id;hist()}
@@ -128,6 +132,7 @@ function permsForm(){var h='';PERMS.forEach(function(p){h+='<label class="ck"><i
 function limparFunc(){$('f-id').value='';$('f-nome').value='';$('f-user').value='';$('f-senha').value='';PERMS.forEach(function(p){$('f-'+p[0]).checked=p[0]==='p_cambio'});$('f-titulo').textContent='Novo funcionário';$('f-cancel').style.display='none';$('f-senha').placeholder='Senha de acesso'}
 function editFunc(id){var f;D.funcionarios.forEach(function(x){if(x.id===id)f=x});if(!f)return;$('f-id').value=f.id;$('f-nome').value=f.nome;$('f-user').value=f.usuario||'';$('f-senha').value='';$('f-senha').placeholder='Deixe vazio para manter a senha';PERMS.forEach(function(p){$('f-'+p[0]).checked=!!f[p[0]]});$('f-titulo').textContent='Editar '+f.nome;$('f-cancel').style.display='';window.scrollTo(0,0)}
 function salvarFunc(ev){ev.preventDefault();var b={nome:$('f-nome').value.trim(),usuario:$('f-user').value.trim().toLowerCase(),senha:$('f-senha').value};if(!b.nome)return alert('Informe o nome');PERMS.forEach(function(p){b[p[0]]=$('f-'+p[0]).checked?1:0});var id=$('f-id').value;api(id?'PUT':'POST','funcionario'+(id?'/'+id:''),b).then(function(){msg(id?'Funcionário atualizado':'Funcionário cadastrado');limparFunc();carregar()})}
+function entrarComo(id){api('POST','entrar-como/'+id).then(function(){location.href='/'})}
 function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
 function delC(id){if(confirm('Excluir este câmbio?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta entrega?'))api('DELETE','entrega/'+id).then(carregar)}
@@ -135,7 +140,7 @@ permsForm();limparFunc();carregar();
 `;
 
 const APP = HEAD
- + '<header><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="who" id="who"></div></header>'
+ + '<div class="banner" id="banner" style="display:none"></div><header><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="who" id="who"></div></header>'
  + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo câmbio</button><button data-t="entrega" onclick="tab(\'entrega\')">Entrega ao dono</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
@@ -207,7 +212,8 @@ async function api(req, env, path, me) {
     const c = await env.DB.prepare('SELECT * FROM cambios' + so2 + ' ORDER BY criado DESC').all();
     const e = await env.DB.prepare('SELECT * FROM entregas' + so2 + ' ORDER BY criado DESC').all();
     const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
-    return json({ me, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), cambios: c.results, entregas: e.results, fechamentos: fe });
+    const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
+    return json({ me, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
@@ -261,6 +267,21 @@ async function api(req, env, path, me) {
       env.DB.prepare('DELETE FROM cambios'), env.DB.prepare('DELETE FROM entregas'),
     ]);
     return json({ ok: true });
+  }
+
+  const ec = path.match(/^entrar-como\/(\d+)$/);
+  if (m === 'POST' && ec) {
+    if (!me.admin) return negado();
+    const id = parseInt(ec[1]);
+    const f = await env.DB.prepare('SELECT id FROM funcionarios WHERE id=? AND usuario IS NOT NULL').bind(id).first();
+    if (!f) return json({ erro: 'Esse funcionário não tem usuário para entrar' });
+    const atual = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)jp=([a-f0-9]{64})/) || [])[1];
+    const tk = rand(32), exp = new Date(Date.now() + 864e5).toISOString();
+    await env.DB.prepare('INSERT INTO sessoes (token, funcionario_id, expira) VALUES (?, ?, ?)').bind(tk, id, exp).run();
+    const h = new Headers({ 'content-type': 'application/json' });
+    h.append('set-cookie', 'jp=' + tk + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400');
+    h.append('set-cookie', 'jpa=' + atual + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400');
+    return new Response(JSON.stringify({ ok: true }), { headers: h });
   }
 
   // cadastro de funcionários — só administrador
@@ -333,6 +354,16 @@ export default {
         env.DB.prepare('INSERT INTO sessoes (token, funcionario_id, expira) VALUES (?, ?, ?)').bind(tk, fid, exp),
       ]);
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=' + tk + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000' } });
+    }
+    if (url.pathname === '/voltar') {
+      const ck = req.headers.get('cookie') || '';
+      const a = (ck.match(/(?:^|;\s*)jpa=([a-f0-9]{64})/) || [])[1];
+      const b = (ck.match(/(?:^|;\s*)jp=([a-f0-9]{64})/) || [])[1];
+      const h = new Headers({ location: '/' });
+      if (b && a) await env.DB.prepare('DELETE FROM sessoes WHERE token=?').bind(b).run();
+      h.append('set-cookie', 'jpa=; Path=/; Max-Age=0');
+      if (a) h.append('set-cookie', 'jp=' + a + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000');
+      return new Response(null, { status: 302, headers: h });
     }
     if (url.pathname === '/logout') {
       const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)jp=([a-f0-9]{64})/);
