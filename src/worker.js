@@ -1,7 +1,7 @@
-// JR Intermediações v6 — AurumSys
+// JR Intermediações v7 — AurumSys
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + ' · Desenvolvido por <a href="https://aurumsys.net" target="_blank" rel="noopener">AurumSys</a> · <a href="mailto:contact@aurumsys.net">contact@aurumsys.net</a> · +597 864-1010<br>© AurumSys. All rights reserved.</footer>';
 
@@ -53,6 +53,8 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .tag{font-size:11px;padding:2px 7px;border-radius:10px;margin-right:6px}
 .tag.c{background:#0b2a27;color:var(--accent)}.tag.e{background:#2d1f10;color:#e3b341}
 .inline{display:flex;gap:8px}.inline input{flex:1}
+.grid.t3{grid-template-columns:repeat(3,1fr);gap:8px}.t3 .stat{padding:10px}.t3 b{font-size:15px}
+.filtro{display:flex;gap:8px;align-items:center;margin-bottom:12px}.filtro input{flex:1}
 .muted{color:var(--muted);font-size:14px}
 .h{font-weight:700;margin-bottom:4px}
 .msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--accent);color:#04201d;padding:10px 18px;border-radius:20px;font-weight:600;display:none;z-index:9}
@@ -106,7 +108,7 @@ function render(){
  if(!todos()&&D.me.id){$('c-func').value=D.me.id;$('e-func').value=D.me.id}
  if(D.me.admin){var xh='';D.fechamentos.forEach(function(x){var r=JSON.parse(x.resumo||'{}');xh+='<div class="row"><div><div class="t">'+dt(x.criado)+'</div><div class="s">'+r.qtd+' câmbio(s) · recebido '+usd(r.usd)+' · pago '+brl(r.reais)+' · entregue '+usd(r.entregue)+'</div><div class="s">'+(r.funcs||[]).map(function(f){return esc(f.nome)+': '+usd(f.saldo)}).join(' · ')+'</div></div></div>'});$('lista-fech').innerHTML=xh||'<div class="muted">Nenhum fechamento ainda.</div>'}
  if(D.me.admin){var fh='';D.funcionarios.forEach(function(f){var ps=[];PERMS.forEach(function(p){if(f[p[0]])ps.push(p[1].split(' (')[0])});fh+='<div class="row"><div><div class="t">'+esc(f.nome)+'</div><div class="s">'+(f.usuario?'Usuário: '+esc(f.usuario):'Sem acesso ao sistema')+' · saldo '+usd(f.saldo)+'</div>'+(ps.length?'<div class="s">'+esc(ps.join(' · '))+'</div>':'')+'</div><div class="acts">'+(f.usuario&&f.id!==D.me.id?'<button class="edit as" onclick="entrarComo('+f.id+')">Entrar</button>':'')+'<button class="edit" onclick="editFunc('+f.id+')">Editar</button><button class="del" onclick="delFunc('+f.id+')">Excluir</button></div></div>'});$('lista-func').innerHTML=fh||'<div class="muted">Nenhum funcionário ainda.</div>'}
- hist();calc();
+ hist();calc();listaCambio();
 }
 function verF(id){HF=id;hist()}
 function hist(){
@@ -124,6 +126,18 @@ function hist(){
 function por(x){if(x.criado_por==null||x.criado_por===x.funcionario_id)return '';return ' · lançado por '+esc(x.criado_por===0?'Administrador':nomeF(x.criado_por))}
 function fecharMes(){if(!confirm('Fechar o mês agora? Os lançamentos serão limpos e os saldos continuam.'))return;api('POST','fechar').then(function(){msg('Mês fechado');carregar()})}
 function apagarTudo(){var t=prompt('Isso apaga TODOS os lançamentos, fechamentos e saldos. Digite APAGAR para confirmar.');if(t===null)return;if(t.trim().toUpperCase()!=='APAGAR')return alert('Nada foi apagado');api('POST','apagar-tudo',{confirmar:'APAGAR'}).then(function(){msg('Tudo apagado');carregar()})}
+function ymd(d){d=new Date(d);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function diaHoje(){$('c-dia').value=ymd(new Date());listaCambio()}
+function diaTodos(){$('c-dia').value='';listaCambio()}
+function listaCambio(){
+ var dia=$('c-dia').value,f=$('c-func').value?parseInt($('c-func').value):null,u=0,r=0,n=0,h='',ex=pode('p_excluir');
+ D.cambios.forEach(function(c){if(f&&c.funcionario_id!==f)return;if(dia&&ymd(c.criado)!==dia)return;n++;u+=c.usd;r+=c.reais;
+  h+='<div class="row"><div><div class="t">'+esc(c.cliente||'Sem nome')+'</div><div class="s">'+dt(c.criado)+(todos()&&!f?' · '+esc(nomeF(c.funcionario_id)):'')+' · cotação '+F4.format(c.cotacao)+'</div><div class="s">'+usd(c.usd)+' → '+brl(c.reais)+'</div></div>'+(ex?'<button class="del" onclick="delC('+c.id+')">Excluir</button>':'')+'</div>'});
+ $('c-tot').innerHTML='<div class="stat"><span>Total em dólar</span><b>'+usd(u)+'</b></div><div class="stat"><span>Total em reais</span><b>'+brl(r)+'</b></div><div class="stat"><span>Câmbios</span><b>'+n+'</b></div>';
+ var nm=f?nomeF(f):(todos()?'todos os funcionários':'');
+ $('c-titulo').textContent='Câmbios'+(nm?' de '+nm:'')+(dia?' em '+dia.split('-').reverse().join('/'):' (todas as datas)');
+ $('c-lista').innerHTML=h||'<div class="muted">Nenhum câmbio'+(dia?' nesta data':'')+'.</div>';
+}
 function calc(){var r=Math.round(num($('c-cot').value)*num($('c-usd').value)*100)/100;$('c-total').innerHTML='<small>Total em reais</small>'+brl(r)}
 function salvarCambio(ev){ev.preventDefault();var f=$('c-func').value,cot=num($('c-cot').value),u=num($('c-usd').value);if(!f)return alert('Escolha o funcionário');if(cot<=0||u<=0)return alert('Preencha a cotação e o valor em dólar');api('POST','cambio',{funcionario_id:parseInt(f),cliente:$('c-cli').value.trim(),cotacao:cot,usd:u}).then(function(){$('c-cli').value='';$('c-usd').value='';msg('Câmbio salvo');carregar()})}
 function salvarEntrega(ev){ev.preventDefault();var f=$('e-func').value,u=num($('e-usd').value);if(!f)return alert('Escolha o funcionário');if(u<=0)return alert('Informe o valor entregue');api('POST','entrega',{funcionario_id:parseInt(f),usd:u,obs:$('e-obs').value.trim()}).then(function(){$('e-usd').value='';$('e-obs').value='';msg('Entrega registrada');carregar()})}
@@ -136,7 +150,7 @@ function entrarComo(id){api('POST','entrar-como/'+id).then(function(){location.h
 function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
 function delC(id){if(confirm('Excluir este câmbio?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta entrega?'))api('DELETE','entrega/'+id).then(carregar)}
-permsForm();limparFunc();carregar();
+permsForm();limparFunc();$('c-dia').value=ymd(new Date());carregar();
 `;
 
 const APP = HEAD
@@ -144,7 +158,7 @@ const APP = HEAD
  + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo câmbio</button><button data-t="entrega" onclick="tab(\'entrega\')">Entrega ao dono</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
- + '<section id="t-cambio"><form class="card" onsubmit="salvarCambio(event)"><label>Data</label><input id="c-data" readonly><div id="c-func-box"><label>Funcionário</label><select id="c-func"></select></div><label>Nome do cliente</label><input id="c-cli" placeholder="Nome"><label>Cotação do real</label><input id="c-cot" inputmode="decimal" placeholder="Ex: 5,20" oninput="calc()"><label>Valor em dólar</label><input id="c-usd" inputmode="decimal" placeholder="Ex: 100" oninput="calc()"><div class="total" id="c-total"></div><button class="btn">Salvar câmbio</button></form></section>'
+ + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card" onsubmit="salvarCambio(event)"><label>Data</label><input id="c-data" readonly><div id="c-func-box"><label>Funcionário</label><select id="c-func" onchange="listaCambio()"></select></div><label>Nome do cliente</label><input id="c-cli" placeholder="Nome"><label>Cotação do real</label><input id="c-cot" inputmode="decimal" placeholder="Ex: 5,20" oninput="calc()"><label>Valor em dólar</label><input id="c-usd" inputmode="decimal" placeholder="Ex: 100" oninput="calc()"><div class="total" id="c-total"></div><button class="btn">Salvar câmbio</button></form><div class="card"><div class="h" id="c-titulo">Câmbios</div><div id="c-lista"></div></div></section>'
  + '<section id="t-entrega"><form class="card" onsubmit="salvarEntrega(event)"><div id="e-func-box"><label>Funcionário</label><select id="e-func"></select></div><label>Dólares entregues ao dono</label><div class="inline"><input id="e-usd" inputmode="decimal" placeholder="Valor"><button type="button" class="btn sm ghost" onclick="tudo()">Tudo</button></div><label>Observação</label><input id="e-obs" placeholder="Opcional"><button class="btn">Registrar entrega</button></form></section>'
  + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os câmbios, entregas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
  + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
