@@ -1,7 +1,7 @@
-// JR Intermediações v31
+// JR Intermediações v32
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v31';
+const VERSION = 'v32';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -17,7 +17,8 @@ const CSS = `
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px}
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-header h1{margin:0;font-size:20px}header h1 span{color:var(--accent)}
+header h1{margin:0;font-size:20px;line-height:1.15}
+header .tag{margin-top:2px;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#d9b25f}header h1 span{color:var(--accent)}
 header small{color:var(--muted);margin-left:6px;font-size:12px}
 header .who{color:var(--muted);font-size:13px;text-align:right}
 header a{color:var(--accent);text-decoration:none}
@@ -303,7 +304,7 @@ permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-a
 `;
 
 const APP = HEAD
- + '<div class="banner" id="banner" style="display:none"></div><header><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="who" id="who"></div></header>'
+ + '<div class="banner" id="banner" style="display:none"></div><header><div class="tt"><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="tag">Import &amp; Export</div></div><div class="who" id="who"></div></header>'
  + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="reais" onclick="tab(\'reais\')">Reais</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Saldo de cada funcionário</div><div id="lista-saldos"></div></div></section>'
