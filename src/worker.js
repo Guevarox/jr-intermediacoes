@@ -1,7 +1,7 @@
-// JR Intermediações v27
+// JR Intermediações v28
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v27';
+const VERSION = 'v28';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -29,12 +29,12 @@ section{display:none}section.on{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
 #resumo,#h-resumo{grid-template-columns:repeat(2,1fr)}
-@media(min-width:700px){#resumo{grid-template-columns:repeat(4,1fr)}#h-resumo{grid-template-columns:repeat(5,1fr)}}
+@media(min-width:700px){#resumo{grid-template-columns:repeat(4,1fr)}#h-resumo{grid-template-columns:repeat(3,1fr)}}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .stat b{display:block;font-size:20px;margin-top:4px}.stat span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tbl tr.lk{cursor:pointer}.tbl tr.lk:hover td{background:rgba(255,255,255,.03)}
-#c-cli,#e-obs,#f-nome{text-transform:uppercase}#c-cli::placeholder,#e-obs::placeholder,#f-nome::placeholder{text-transform:none}
+#c-cli,#e-obs,#f-nome,#r-obs{text-transform:uppercase}#c-cli::placeholder,#e-obs::placeholder,#f-nome::placeholder{text-transform:none}
 .ver{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
@@ -83,6 +83,7 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .seg button{background:transparent;border:0;color:var(--muted);padding:6px 14px;font-size:13px;cursor:pointer}
 .seg button.on{background:var(--accent);color:#04201d;font-weight:700}.seg button.on.sai{background:#e3b341;color:#2d1f10}
 .cf-row.sai{grid-template-columns:1.6fr 1fr}.cf-tot.sai{color:#e3b341}
+.tbl .brl{color:#8fb8ff}
 .tbl .pend{color:#e3b341;font-style:italic}.tbl .rec{color:var(--danger)}.tbl tr.dim td{opacity:.75}
 .aprov{border-color:#5a4416}.aprov .row .acts .ok{color:var(--accent)}
 .per{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:8px;align-items:center;margin:10px 0 0}
@@ -179,7 +180,7 @@ const LOGIN = (erro) => '<!doctype html><html lang="pt-BR"><head><meta charset="
  + '<div class="ver">JR Intermediações ' + VERSION + '</div></main></body></html>';
 
 const APP_JS = `
-var D={me:{},funcionarios:[],cambios:[],entregas:[],fechamentos:[]};var HF=null;
+var D={me:{},funcionarios:[],cambios:[],entregas:[],fechamentos:[],creditos:[]};var HF=null;
 var PERMS=${JSON.stringify(PERMS)};
 var F2=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 var F4=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4});
@@ -206,9 +207,10 @@ function render(){
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
  document.querySelector('nav [data-t=hist]').textContent=todos()?'Por funcionário':'Meus lançamentos';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
- $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Com funcionários':'Seus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div><div class="stat"><span>Lançamentos hoje</span><b>'+tc+'</b></div>';
- var h='';D.funcionarios.forEach(function(f){h+='<tr class="lk" onclick="verLista('+f.id+')"><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+f.qtd+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td><td class="x"><button class="ver" onclick="verLista('+f.id+')">Ver</button></td></tr>'});
- if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Qtd</th><th class="n">Reais pagos</th><th class="n">Saldo US$</th><th class="x"></th></tr></thead><tbody>'+h+'</tbody></table></div>';
+ var tb=0;D.funcionarios.forEach(function(f){tb+=f.saldo_brl||0});
+ $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Meus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat"><span>'+(todos()?'Reais com funcionários':'Meus reais')+'</span><b class="'+(tb<0?'neg':'')+'">'+brl(tb)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div>';
+ var h='';D.funcionarios.forEach(function(f){h+='<tr class="lk" onclick="verLista('+f.id+')"><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n '+((f.saldo_brl||0)<0?'neg':'')+'">'+F2.format(f.saldo_brl||0)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td><td class="x"><button class="ver" onclick="verLista('+f.id+')">Ver</button></td></tr>'});
+ if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Saldo R$</th><th class="n">Saldo US$</th><th class="x"></th></tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-saldos').innerHTML=h||'<div class="muted">'+(D.me.admin?'Cadastre os funcionários na aba Funcionários.':'Nada ainda.')+'</div>';
  
  opts('c-func',false,'Escolha o funcionário');
@@ -219,8 +221,13 @@ function render(){
  pend.forEach(function(e){ph+='<div class="row"><div><div class="t">'+esc(nomeF(e.funcionario_id))+' · '+usd(e.usd)+'</div><div class="s">'+(e.tipo==='saida'?'Saída':'Saída')+(e.obs?' · '+esc(e.obs):'')+' · '+dt(e.criado)+'</div></div>'+(D.me.admin?'<div class="acts"><button class="edit ok" onclick="decidir('+e.id+',1)">Aceitar</button><button class="del" onclick="decidir('+e.id+',0)">Recusar</button></div>':'')+'</div>'});
  $('aprov').style.display=pend.length?'':'none';$('aprov-lista').innerHTML=ph;
  document.querySelector('nav [data-t=saldos]').textContent='Saldos'+(D.me.admin&&pend.length?' ('+pend.length+')':'');
+  $('rs-box').style.display=D.me.admin?'':'none';if(D.me.admin){opts('r-func',false,'Escolha');}
  hist();calc();listaCambio();
 }
+var MR=0;
+function modoR(m){MR=m;$('r-add').classList.toggle('on',!m);$('r-sub').classList.toggle('on',!!m);$('r-btn').textContent=m?'Retirar':'Salvar'}
+function salvarReais(ev){ev.preventDefault();var f=$('r-func').value,v=num($('r-val').value);if(!f)return alert('Escolha o funcionário');if(v<=0)return alert('Informe o valor em reais');api('POST','reais',{funcionario_id:parseInt(f),valor:v,obs:$('r-obs').value.trim(),retirar:MR?1:0}).then(function(){$('r-val').value='';$('r-obs').value='';msg(MR?'Reais retirados':'Reais colocados');modoR(0);carregar()})}
+function delR(id){if(confirm('Excluir este lançamento de reais?'))api('DELETE','reais/'+id).then(carregar)}
 function verF(id){HF=id;hist()}
 function verLista(id){HF=todos()?id:D.me.id;tab('hist');hist();window.scrollTo(0,0)}
 function hist(){
@@ -228,13 +235,15 @@ function hist(){
  var f=HF,L=[],ex=pode('p_excluir'),de=$('h-de').value,ate=$('h-ate').value;
  function noP(x){var d=ymd(x.criado);return (!de||d>=de)&&(!ate||d<=ate)}
  if(todos()){var ch='<button class="'+(f?'':'on')+'" onclick="verF(null)">Todos</button>';D.funcionarios.forEach(function(x){ch+='<button class="'+(f===x.id?'on':'')+'" onclick="verF('+x.id+')">'+esc(x.nome)+'</button>'});$('h-chips').innerHTML=ch}else $('h-chips').innerHTML='';
- var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c)){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&eok(e)&&noP(e))en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
- $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat"><span>Lançamentos no período</span><b>'+qc+'</b></div><div class="stat"><span>Recebido no período</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Saídas</span><b>'+usd(en)+'</b></div>';
+ var qc=0,ru=0,rr=0,en=0,sd=0,sb=0,cr=0;D.creditos.forEach(function(r){if((!f||r.funcionario_id===f)&&noP(r))cr+=r.valor});D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c)){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&eok(e)&&noP(e))en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f){sd+=x.saldo;sb+=x.saldo_brl||0}});
+ $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat"><span>Saldo em reais</span><b class="'+(sb<0?'neg':'')+'">'+brl(sb)+'</b></div><div class="stat"><span>Reais recebidos</span><b>'+brl(cr)+'</b></div><div class="stat"><span>Recebido no período</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Saídas</span><b>'+usd(en)+'</b></div>';
  D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c))L.push({k:'c',x:c})});
  D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&noP(e))L.push({k:'e',x:e})});
+ D.creditos.forEach(function(r){if((!f||r.funcionario_id===f)&&noP(r))L.push({k:'r',x:r})});
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
  var h='',mf=todos()&&!f;L.forEach(function(i){var x=i.x,d=new Date(x.criado),q=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>',sub=mf?esc(nomeF(x.funcionario_id)):'';sub=sub?'<span class="sm">'+sub+'</span>':'';
   if(i.k==='c'){h+='<tr><td>'+q+'</td><td class="nm">'+esc(x.cliente||'Sem nome')+sub+'</td><td class="n">'+F4.format(x.cotacao)+'</td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
+  else if(i.k==='r'){var neg=x.valor<0;h+='<tr><td>'+q+'</td><td class="nm brl">'+(neg?'Reais retirados':'Reais recebidos')+(x.obs?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+'</td><td class="n"></td><td class="n"></td><td class="n brl">'+(neg?'−':'+')+F2.format(Math.abs(x.valor))+'</td>'+(ex?'<td class="x">'+(D.me.admin?'<button class="del" onclick="delR('+x.id+')" aria-label="Excluir">✕</button>':'')+'</td>':'')+'</tr>'}
   else{h+='<tr><td>'+q+'</td><td class="nm ent">'+'Saída'+(x.obs&&x.obs.toUpperCase()!=='ENTREGOU AO DONO'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+stTag(x)+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento'+(de||ate?' neste período':'')+'.</div>';
@@ -286,7 +295,7 @@ const APP = HEAD
  + '<div class="banner" id="banner" style="display:none"></div><header><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="who" id="who"></div></header>'
  + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
- + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
+ + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Saldo de cada funcionário</div><div id="lista-saldos"></div></div><form class="card cf" id="rs-box" style="display:none" onsubmit="salvarReais(event)"><div class="cf-top"><div class="seg"><button type="button" id="r-add" class="on" onclick="modoR(0)">Colocar reais</button><button type="button" id="r-sub" class="sai" onclick="modoR(1)">Retirar reais</button></div></div><div class="cf-row"><div><label for="r-func">Funcionário</label><select id="r-func"></select></div><div><label for="r-val">Valor R$</label><input id="r-val" inputmode="decimal" placeholder="1.000"></div><div><label for="r-obs">Obs.</label><input id="r-obs" placeholder="Opcional"></div></div><div class="cf-bot"><div class="cf-tot" id="r-tot"></div><button class="btn" id="r-btn">Salvar</button></div></form></section>'
  + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()" onclick="abrirCal(this)"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><div class="seg"><button type="button" id="m-ent" class="on" onclick="modo(\'ent\')">Entrada</button><button type="button" id="m-sai" class="sai" onclick="modo(\'sai\')">Saída</button></div><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row" id="c-row"><div><label for="c-cli" id="c-cli-l">Cliente</label><input id="c-cli" placeholder="Nome"></div><div id="c-cot-box"><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn" id="c-btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
  + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="per"><label for="h-de">De</label><input type="date" id="h-de" onchange="hist()" onclick="abrirCal(this)"><label for="h-ate">Até</label><input type="date" id="h-ate" onchange="hist()" onclick="abrirCal(this)"><div class="per-b"><button type="button" class="btn sm ghost" onclick="perHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="perTodos()">Todos</button></div></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os lançamentos, saídas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
  + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
@@ -300,12 +309,14 @@ async function init(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS funcionarios (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, usuario TEXT UNIQUE, senha_hash TEXT, salt TEXT, admin INTEGER DEFAULT 0, p_cambio INTEGER DEFAULT 1, p_entrega INTEGER DEFAULT 0, p_excluir INTEGER DEFAULT 0, p_ver_todos INTEGER DEFAULT 0, saldo_inicial REAL DEFAULT 0, criado TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS cambios (id INTEGER PRIMARY KEY AUTOINCREMENT, funcionario_id INTEGER NOT NULL, cliente TEXT, cotacao REAL NOT NULL, usd REAL NOT NULL, reais REAL NOT NULL, criado_por INTEGER, criado TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS entregas (id INTEGER PRIMARY KEY AUTOINCREMENT, funcionario_id INTEGER NOT NULL, usd REAL NOT NULL, obs TEXT, criado_por INTEGER, criado TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS reais_mov (id INTEGER PRIMARY KEY AUTOINCREMENT, funcionario_id INTEGER NOT NULL, valor REAL NOT NULL, obs TEXT, criado_por INTEGER, criado TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS fechamentos (id INTEGER PRIMARY KEY AUTOINCREMENT, resumo TEXT NOT NULL, criado_por INTEGER, criado TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, funcionario_id INTEGER NOT NULL, expira TEXT NOT NULL)'),
   ]);
   try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN tipo TEXT DEFAULT 'entrega'").run(); } catch (e) {}
   try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN status TEXT DEFAULT 'ok'").run(); } catch (e) {}
   try { await env.DB.prepare("ALTER TABLE funcionarios ADD COLUMN trocar_senha INTEGER DEFAULT 1").run(); } catch (e) {}
+  try { await env.DB.prepare("ALTER TABLE funcionarios ADD COLUMN saldo_inicial_brl REAL DEFAULT 0").run(); } catch (e) {}
   ready = true;
 }
 
@@ -373,14 +384,16 @@ async function api(req, env, path, me) {
     const f = await env.DB.prepare(`SELECT f.id, f.nome, ${me.admin ? 'f.usuario, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos,' : ''}
       f.saldo_inicial, f.saldo_inicial + COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id AND COALESCE(status,'ok')='ok'),0) AS saldo,
       COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
+      COALESCE(f.saldo_inicial_brl,0) AS saldo_inicial_brl, COALESCE(f.saldo_inicial_brl,0) + COALESCE((SELECT SUM(valor) FROM reais_mov WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS saldo_brl,
       (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd
       FROM funcionarios f${so} ORDER BY f.nome`).all();
+    const rm = await env.DB.prepare('SELECT * FROM reais_mov' + so2 + ' ORDER BY criado DESC').all();
     const c = await env.DB.prepare('SELECT * FROM cambios' + so2 + ' ORDER BY criado DESC').all();
     const e = await env.DB.prepare('SELECT * FROM entregas' + so2 + ' ORDER BY criado DESC').all();
     const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
     const meOut = { ...me, fid: myf };
-    return json({ me: meOut, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), cambios: c.results, entregas: e.results, fechamentos: fe });
+    return json({ me: meOut, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo), saldo_brl: r2(x.saldo_brl) })), creditos: rm.results, cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
@@ -415,6 +428,22 @@ async function api(req, env, path, me) {
     return json({ ok: true });
   }
 
+  if (m === 'POST' && path === 'reais') {
+    if (!me.admin) return negado();
+    const fid = parseInt(body.funcionario_id), v = Number(body.valor);
+    if (!fid || !(v > 0)) return json({ erro: 'Escolha o funcionário e informe o valor em reais' });
+    if (!await env.DB.prepare('SELECT id FROM funcionarios WHERE id=?').bind(fid).first()) return json({ erro: 'Funcionário não encontrado' });
+    await env.DB.prepare('INSERT INTO reais_mov (funcionario_id, valor, obs, criado_por, criado) VALUES (?, ?, ?, ?, ?)')
+      .bind(fid, r2(body.retirar ? -v : v), String(body.obs || '').trim().toUpperCase(), me.id, now).run();
+    return json({ ok: true });
+  }
+  const dr = path.match(/^reais\/(\d+)$/);
+  if (m === 'DELETE' && dr) {
+    if (!me.admin) return negado();
+    await env.DB.prepare('DELETE FROM reais_mov WHERE id=?').bind(parseInt(dr[1])).run();
+    return json({ ok: true });
+  }
+
   const ap = path.match(/^entrega\/(\d+)\/(aprovar|recusar)$/);
   if (m === 'POST' && ap) {
     if (!me.admin) return negado();
@@ -434,20 +463,21 @@ async function api(req, env, path, me) {
     if (!me.admin) return negado();
     if (path === 'apagar-tudo') {
       if (body.confirmar !== 'APAGAR') return json({ erro: 'Confirmação inválida' });
-      await env.DB.batch(['DELETE FROM cambios', 'DELETE FROM entregas', 'DELETE FROM fechamentos', 'UPDATE funcionarios SET saldo_inicial=0'].map(q => env.DB.prepare(q)));
+      await env.DB.batch(['DELETE FROM cambios', 'DELETE FROM entregas', 'DELETE FROM fechamentos', 'DELETE FROM reais_mov', 'UPDATE funcionarios SET saldo_inicial=0, saldo_inicial_brl=0'].map(q => env.DB.prepare(q)));
       return json({ ok: true });
     }
-    const fs = (await env.DB.prepare(`SELECT f.id, f.nome, f.saldo_inicial,
+    const fs = (await env.DB.prepare(`SELECT f.id, f.nome, f.saldo_inicial, COALESCE(f.saldo_inicial_brl,0) + COALESCE((SELECT SUM(valor) FROM reais_mov WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS saldo_brl,
       COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) AS usd,
       COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
       COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id AND COALESCE(status,'ok')='ok'),0) AS entregue,
       (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd FROM funcionarios f ORDER BY f.nome`).all()).results;
-    const funcs = fs.map(x => ({ id: x.id, nome: x.nome, saldo_anterior: r2(x.saldo_inicial), usd: r2(x.usd), reais: r2(x.reais), entregue: r2(x.entregue), qtd: x.qtd, saldo: r2(x.saldo_inicial + x.usd - x.entregue) }));
+    const funcs = fs.map(x => ({ id: x.id, nome: x.nome, saldo_anterior: r2(x.saldo_inicial), usd: r2(x.usd), reais: r2(x.reais), entregue: r2(x.entregue), qtd: x.qtd, saldo: r2(x.saldo_inicial + x.usd - x.entregue), saldo_brl: r2(x.saldo_brl) }));
     const soma = (k) => r2(funcs.reduce((a, x) => a + x[k], 0));
     const resumo = { usd: soma('usd'), reais: soma('reais'), entregue: soma('entregue'), qtd: funcs.reduce((a, x) => a + x.qtd, 0), funcs };
     await env.DB.batch([
       env.DB.prepare('INSERT INTO fechamentos (resumo, criado_por, criado) VALUES (?, ?, ?)').bind(JSON.stringify(resumo), me.id, now),
-      ...funcs.map(x => env.DB.prepare('UPDATE funcionarios SET saldo_inicial=? WHERE id=?').bind(x.saldo, x.id)),
+      ...funcs.map(x => env.DB.prepare('UPDATE funcionarios SET saldo_inicial=?, saldo_inicial_brl=? WHERE id=?').bind(x.saldo, x.saldo_brl, x.id)),
+      env.DB.prepare('DELETE FROM reais_mov'),
       env.DB.prepare('DELETE FROM cambios'), env.DB.prepare("DELETE FROM entregas WHERE COALESCE(status,'ok')<>'pendente'"),
     ]);
     return json({ ok: true });
@@ -477,7 +507,9 @@ async function api(req, env, path, me) {
       if (id === me.id) return json({ erro: 'Você não pode excluir a si mesmo' });
       const n = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM cambios WHERE funcionario_id=?1) + (SELECT COUNT(*) FROM entregas WHERE funcionario_id=?1) AS n').bind(id).first();
       const si = await env.DB.prepare('SELECT saldo_inicial FROM funcionarios WHERE id=?').bind(id).first();
-      if (n.n > 0 || (si && si.saldo_inicial)) return json({ erro: 'Este funcionário tem saldo ou lançamentos. Zere o saldo antes de excluir.' });
+      const nr = await env.DB.prepare('SELECT COUNT(*) AS n FROM reais_mov WHERE funcionario_id=?').bind(id).first();
+      const sb = await env.DB.prepare('SELECT saldo_inicial_brl AS b FROM funcionarios WHERE id=?').bind(id).first();
+      if (n.n > 0 || nr.n > 0 || (si && si.saldo_inicial) || (sb && sb.b)) return json({ erro: 'Este funcionário tem saldo ou lançamentos. Zere o saldo antes de excluir.' });
       await env.DB.batch([env.DB.prepare('DELETE FROM sessoes WHERE funcionario_id=?').bind(id), env.DB.prepare('DELETE FROM funcionarios WHERE id=?').bind(id)]);
       return json({ ok: true });
     }
