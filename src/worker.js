@@ -1,7 +1,7 @@
-// JR Intermediações v2 — AurumSys
-// Cloudflare Worker + D1 (binding: DB). Senha do administrador principal no secret PASSWORD (usuário: admin)
+// JR Intermediações v3 — AurumSys
+// Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + ' · Desenvolvido por <a href="https://aurumsys.net" target="_blank" rel="noopener">AurumSys</a> · <a href="mailto:contact@aurumsys.net">contact@aurumsys.net</a> · +597 864-1010<br>© AurumSys. All rights reserved.</footer>';
 
@@ -188,6 +188,7 @@ const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, header
 const html = (h) => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 const r2 = (n) => Math.round(n * 100) / 100;
 const vt = (u) => u.admin || u.p_ver_todos;
+const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
 async function api(req, env, path, me) {
@@ -281,7 +282,7 @@ async function api(req, env, path, me) {
       const senha = String(body.senha || '');
       const p = ['admin', 'p_cambio', 'p_entrega', 'p_excluir', 'p_ver_todos'].map(k => body[k] ? 1 : 0);
       if (!nome) return json({ erro: 'Informe o nome' });
-      if (usuario === 'admin') return json({ erro: 'O usuário "admin" é reservado' });
+      if (usuario === masterUser(env)) return json({ erro: 'Esse usuário é reservado para o administrador principal' });
       if (usuario && !/^[a-z0-9._-]{2,30}$/.test(usuario)) return json({ erro: 'Usuário: use só letras, números, ponto ou traço' });
       if (usuario) {
         const dup = await env.DB.prepare('SELECT id FROM funcionarios WHERE usuario=? AND id<>?').bind(usuario, id || 0).first();
@@ -319,7 +320,7 @@ export default {
       const f = await req.formData();
       const usuario = String(f.get('usuario') || '').trim().toLowerCase(), senha = String(f.get('senha') || '');
       let fid = null;
-      if (usuario === 'admin') {
+      if (usuario === masterUser(env)) {
         if (env.PASSWORD && igual(senha, env.PASSWORD)) fid = 0;
       } else if (usuario) {
         const u = await env.DB.prepare('SELECT id, senha_hash, salt FROM funcionarios WHERE usuario=?').bind(usuario).first();
