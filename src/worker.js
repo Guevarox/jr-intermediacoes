@@ -1,7 +1,7 @@
-// JR Intermediações v23
+// JR Intermediações v24
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v23';
+const VERSION = 'v24';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -109,7 +109,59 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 
 const HEAD = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JR Intermediações</title><style>' + CSS + '</style></head><body>';
 
-const LOGIN = (erro) => HEAD + '<div class="login card"><h1>JR <span>Intermediações</span></h1><form method="post" action="/login"><label>Usuário</label><input name="usuario" autocapitalize="none" autocomplete="username" autofocus required><label>Senha</label><input type="password" name="senha" autocomplete="current-password" required><button class="btn">Entrar</button></form>' + (erro ? '<div class="err">Usuário ou senha incorretos</div>' : '') + '</div>' + SIGN + '</body></html>';
+const LOGIN_CSS = `
+:root{--bg:#070b10;--ink:#e8f1f0;--mut:#8a9aa3;--line:rgba(255,255,255,.09);--acc:#32bcad;--acc2:#7be3d6;--gold:#d9b25f;--err:#ff7a70}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Manrope',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg:before{content:"";position:absolute;inset:-20%;background:radial-gradient(40% 35% at 20% 15%,rgba(50,188,173,.28),transparent 70%),radial-gradient(35% 30% at 85% 85%,rgba(217,178,95,.16),transparent 70%),radial-gradient(30% 30% at 80% 10%,rgba(50,120,188,.14),transparent 70%);animation:drift 22s ease-in-out infinite alternate}
+.bg:after{content:"";position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse 70% 60% at 50% 45%,#000 30%,transparent 80%);-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 45%,#000 30%,transparent 80%);opacity:.5}
+.sym{position:absolute;font-family:'Sora',sans-serif;font-weight:700;color:rgba(123,227,214,.07);user-select:none;animation:float 14s ease-in-out infinite}
+.s1{font-size:180px;left:6%;top:12%}.s2{font-size:140px;right:8%;top:58%;animation-delay:-5s;color:rgba(217,178,95,.07)}.s3{font-size:110px;left:14%;bottom:8%;animation-delay:-9s}
+@keyframes drift{to{transform:translate(4%,-3%) scale(1.08)}}
+@keyframes float{50%{transform:translateY(-18px) rotate(-4deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.wrap{position:relative;z-index:1;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px max(16px,env(safe-area-inset-left,0px)) 24px}
+.brand{text-align:center;margin-bottom:26px;animation:rise .7s ease both}
+.mark{width:76px;height:76px;margin:0 auto 18px;border-radius:22px;display:grid;place-items:center;background:linear-gradient(145deg,#1d6f66,#32bcad 55%,#7be3d6);box-shadow:0 18px 50px -12px rgba(50,188,173,.6),inset 0 1px 0 rgba(255,255,255,.35);position:relative}
+.mark:after{content:"";position:absolute;inset:1px;border-radius:21px;background:linear-gradient(180deg,rgba(255,255,255,.18),transparent 45%)}
+.mark span{font-family:'Sora',sans-serif;font-weight:800;font-size:30px;letter-spacing:-1px;color:#04201d;position:relative;z-index:1}
+.brand h1{margin:0;font-family:'Sora',sans-serif;font-weight:700;font-size:28px;letter-spacing:-.5px}
+.brand h1 b{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700}
+.brand p{margin:8px 0 0;color:var(--mut);font-size:13px;letter-spacing:.22em;text-transform:uppercase}
+.panel{width:100%;max-width:380px;padding:28px 24px 24px;border-radius:22px;background:linear-gradient(180deg,rgba(22,30,38,.82),rgba(13,19,25,.88));border:1px solid rgba(255,255,255,.08);box-shadow:0 30px 80px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:rise .7s .12s ease both}
+.panel h2{margin:0 0 4px;font-size:18px;font-weight:700}
+.panel .sub{margin:0 0 20px;color:var(--mut);font-size:14px}
+.fld{position:relative;margin-bottom:14px}
+.fld label{display:block;font-size:12px;color:var(--mut);margin:0 0 6px;letter-spacing:.04em}
+.fld svg.ic{position:absolute;left:14px;bottom:15px;width:18px;height:18px;stroke:var(--mut);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fld input{width:100%;padding:14px 44px 14px 44px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(4,8,12,.6);color:var(--ink);font-size:16px;font-family:inherit;transition:border-color .2s,box-shadow .2s}
+.fld input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 4px rgba(50,188,173,.16)}
+.fld input:focus+svg.ic,.fld:focus-within svg.ic{stroke:var(--acc2)}
+.eye{position:absolute;right:8px;bottom:8px;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center}
+.eye:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.eye svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.go{width:100%;margin-top:8px;padding:15px;border:0;border-radius:12px;font-family:inherit;font-size:16px;font-weight:700;color:#04201d;cursor:pointer;background:linear-gradient(90deg,#32bcad,#7be3d6);box-shadow:0 14px 34px -14px rgba(50,188,173,.9);display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .15s,box-shadow .2s}
+.go:hover{transform:translateY(-1px);box-shadow:0 18px 40px -14px rgba(50,188,173,1)}
+.go:active{transform:none}.go svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.go.wait{opacity:.75;pointer-events:none}
+.err{display:flex;gap:10px;align-items:center;margin:0 0 16px;padding:11px 12px;border-radius:10px;background:rgba(255,122,112,.1);border:1px solid rgba(255,122,112,.3);color:#ffb3ad;font-size:14px}
+.sec{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;color:var(--mut);font-size:12px}
+.sec svg{width:14px;height:14px;stroke:var(--gold);fill:none;stroke-width:1.8}
+.ver{margin-top:22px;color:rgba(138,154,163,.6);font-size:12px;animation:rise .7s .24s ease both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+`;
+
+const LOGIN = (erro) => '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070b10"><title>JR Intermediações</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet"><style>' + LOGIN_CSS + '</style></head><body>'
+ + '<div class="bg" aria-hidden="true"><span class="sym s1">$</span><span class="sym s2">R$</span><span class="sym s3">$</span></div>'
+ + '<main class="wrap"><div class="brand"><div class="mark"><span>JR</span></div><h1>JR <b>Intermediações</b></h1><p>Dólar · Real · Controle</p></div>'
+ + '<form class="panel" method="post" action="/login" onsubmit="this.querySelector(\'.go\').classList.add(\'wait\')"><h2>Entrar</h2><p class="sub">Use o seu usuário e senha.</p>'
+ + (erro ? '<div class="err" role="alert">Usuário ou senha incorretos. Tente de novo.</div>' : '')
+ + '<div class="fld"><label for="u">Usuário</label><input id="u" name="usuario" autocapitalize="none" autocomplete="username" spellcheck="false" autofocus required><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div>'
+ + '<div class="fld"><label for="s">Senha</label><input id="s" type="password" name="senha" autocomplete="current-password" required><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><button type="button" class="eye" aria-label="Mostrar senha" onclick="var i=document.getElementById(\'s\');i.type=i.type===\'password\'?\'text\':\'password\';this.setAttribute(\'aria-label\',i.type===\'password\'?\'Mostrar senha\':\'Esconder senha\')"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>'
+ + '<button class="go">Entrar<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>'
+ + '<div class="sec"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>Acesso restrito à equipe</div></form>'
+ + '<div class="ver">JR Intermediações ' + VERSION + '</div></main></body></html>';
 
 const APP_JS = `
 var D={me:{},funcionarios:[],cambios:[],entregas:[],fechamentos:[]};var HF=null;
