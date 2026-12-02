@@ -1,7 +1,7 @@
-// JR Intermediações v20
+// JR Intermediações v21
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v20';
+const VERSION = 'v21';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -85,6 +85,10 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--l
 .cf-row.sai{grid-template-columns:1.6fr 1fr}.cf-tot.sai{color:#e3b341}
 .tbl .pend{color:#e3b341;font-style:italic}.tbl .rec{color:var(--danger)}.tbl tr.dim td{opacity:.75}
 .aprov{border-color:#5a4416}.aprov .row .acts .ok{color:var(--accent)}
+.per{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:8px;align-items:center;margin:10px 0 0}
+.per label{margin:0;font-size:13px}.per input{padding:9px;font-size:14px;min-width:0}
+.per-b{grid-column:1/-1;display:flex;gap:8px}
+@media(min-width:700px){.per{grid-template-columns:auto 180px auto 180px auto;justify-content:start}.per-b{grid-column:auto}}
 .filtro{display:flex;gap:8px;align-items:center;margin-bottom:12px}.filtro input{flex:1}
 .muted{color:var(--muted);font-size:14px}
 .h{font-weight:700;margin-bottom:4px}
@@ -151,19 +155,22 @@ function verF(id){HF=id;hist()}
 function verLista(id){HF=todos()?id:D.me.id;tab('hist');hist();window.scrollTo(0,0)}
 function hist(){
  if(!todos())HF=D.me.id;
- var f=HF,L=[],ex=pode('p_excluir');
+ var f=HF,L=[],ex=pode('p_excluir'),de=$('h-de').value,ate=$('h-ate').value;
+ function noP(x){var d=ymd(x.criado);return (!de||d>=de)&&(!ate||d<=ate)}
  if(todos()){var ch='<button class="'+(f?'':'on')+'" onclick="verF(null)">Todos</button>';D.funcionarios.forEach(function(x){ch+='<button class="'+(f===x.id?'on':'')+'" onclick="verF('+x.id+')">'+esc(x.nome)+'</button>'});$('h-chips').innerHTML=ch}else $('h-chips').innerHTML='';
- var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if(!f||c.funcionario_id===f){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&eok(e))en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
- $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat"><span>Lançamentos no mês</span><b>'+qc+'</b></div><div class="stat"><span>Recebido no mês</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Saídas</span><b>'+usd(en)+'</b></div>';
- D.cambios.forEach(function(c){if(!f||c.funcionario_id===f)L.push({k:'c',x:c})});
- D.entregas.forEach(function(e){if(!f||e.funcionario_id===f)L.push({k:'e',x:e})});
+ var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c)){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&eok(e)&&noP(e))en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
+ $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat"><span>Lançamentos no período</span><b>'+qc+'</b></div><div class="stat"><span>Recebido no período</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Saídas</span><b>'+usd(en)+'</b></div>';
+ D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c))L.push({k:'c',x:c})});
+ D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&noP(e))L.push({k:'e',x:e})});
  L.sort(function(a,b){return a.x.criado<b.x.criado?1:-1});
  var h='',mf=todos()&&!f;L.forEach(function(i){var x=i.x,d=new Date(x.criado),q=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>',sub=mf?esc(nomeF(x.funcionario_id)):'';sub=sub?'<span class="sm">'+sub+'</span>':'';
   if(i.k==='c'){h+='<tr><td>'+q+'</td><td class="nm">'+esc(x.cliente||'Sem nome')+sub+'</td><td class="n">'+F4.format(x.cotacao)+'</td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td>'+(ex?'<td class="x"><button class="del" onclick="delC('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}
-  else{h+='<tr><td>'+q+'</td><td class="nm ent">'+(x.tipo==='saida'?'Saída':'Saída')+(x.obs&&x.obs.toUpperCase()!=='ENTREGOU AO DONO'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+stTag(x)+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
+  else{h+='<tr><td>'+q+'</td><td class="nm ent">'+'Saída'+(x.obs&&x.obs.toUpperCase()!=='ENTREGOU AO DONO'?'<span class="sm">'+esc(x.obs)+'</span>':'')+sub+stTag(x)+'</td><td class="n"></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td>'+(ex?'<td class="x"><button class="del" onclick="delE('+x.id+')" aria-label="Excluir">✕</button></td>':'')+'</tr>'}});
  if(h)h='<div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Taxa</th><th class="n">Dólar</th><th class="n">Reais</th>'+(ex?'<th class="x"></th>':'')+'</tr></thead><tbody>'+h+'</tbody></table></div>';
- $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento.</div>';
+ $('lista-hist').innerHTML=h||'<div class="muted">Nenhum lançamento'+(de||ate?' neste período':'')+'.</div>';
 }
+function perHoje(){$('h-de').value=$('h-ate').value=ymd(new Date());hist()}
+function perTodos(){$('h-de').value=$('h-ate').value='';hist()}
 function eok(e){return !e.status||e.status==='ok'}
 function stTag(e){return e.status==='pendente'?'<span class="sm pend">aguardando aprovação</span>':e.status==='recusada'?'<span class="sm rec">recusada</span>':''}
 function decidir(id,a){api('POST','entrega/'+id+'/'+(a?'aprovar':'recusar')).then(function(){msg(a?'Aceita':'Recusada');carregar()})}
@@ -199,7 +206,7 @@ function entrarComo(id){api('POST','entrar-como/'+id).then(function(){location.h
 function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
 function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
-permsForm();limparFunc();$('c-dia').value=ymd(new Date());carregar();
+permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-ate').value=ymd(new Date());carregar();
 `;
 
 const APP = HEAD
@@ -208,7 +215,7 @@ const APP = HEAD
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Dólares com cada funcionário</div><div id="lista-saldos"></div></div></section>'
  + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()" onclick="abrirCal(this)"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><div class="seg"><button type="button" id="m-ent" class="on" onclick="modo(\'ent\')">Entrada</button><button type="button" id="m-sai" class="sai" onclick="modo(\'sai\')">Saída</button></div><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row" id="c-row"><div><label for="c-cli" id="c-cli-l">Cliente</label><input id="c-cli" placeholder="Nome"></div><div id="c-cot-box"><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn" id="c-btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
- + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os lançamentos, saídas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
+ + '<section id="t-hist"><div class="chips" id="h-chips"></div><div class="per"><label for="h-de">De</label><input type="date" id="h-de" onchange="hist()" onclick="abrirCal(this)"><label for="h-ate">Até</label><input type="date" id="h-ate" onchange="hist()" onclick="abrirCal(this)"><div class="per-b"><button type="button" class="btn sm ghost" onclick="perHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="perTodos()">Todos</button></div></div><div class="grid" id="h-resumo" style="margin-top:10px"></div><div class="card"><div id="lista-hist"></div></div></section><section id="t-fech"><div class="card"><div class="h">Fechar o mês</div><div class="muted">Guarda um resumo do período, limpa os lançamentos e mantém o saldo de cada funcionário para o próximo mês.</div><button class="btn" onclick="fecharMes()">Fechar mês</button></div><div class="card"><div class="h">Fechamentos anteriores</div><div id="lista-fech"></div></div><div class="card danger-box"><div class="h">Apagar tudo</div><div class="muted">Apaga todos os lançamentos, saídas e fechamentos e zera todos os saldos. Os funcionários e os acessos continuam. Não dá para desfazer.</div><button class="btn danger" onclick="apagarTudo()">Apagar tudo</button></div></section>'
  + '<section id="t-func"><form class="card" onsubmit="salvarFunc(event)"><div class="h" id="f-titulo">Novo funcionário</div><input type="hidden" id="f-id"><label>Nome</label><input id="f-nome" placeholder="Nome"><label>Usuário (para entrar no sistema)</label><input id="f-user" autocapitalize="none" placeholder="Deixe vazio se não vai entrar no sistema"><label>Senha</label><input id="f-senha" type="password" autocomplete="new-password"><label>Permissões</label><div id="f-perms"></div><button class="btn">Salvar funcionário</button><button type="button" class="btn ghost" id="f-cancel" onclick="limparFunc()">Cancelar</button></form><div class="card" id="lista-func"></div></section>'
  + '</main>' + SIGN + '<div class="msg" id="msg"></div><script>' + APP_JS + '</script></body></html>';
 
