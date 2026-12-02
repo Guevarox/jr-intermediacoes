@@ -1,7 +1,7 @@
-// JR Intermediações v44
+// JR Intermediações v45
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v44';
+const VERSION = 'v45';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -484,21 +484,39 @@ async function cotacao() {
       if (!r.ok) throw new Error('http ' + r.status);
       return { v: Number((await r.json()).data.amount), p: null, at: new Date().toISOString() };
     }],
+    ['coinbase-fx', async () => {
+      const r = await fetch('https://api.coinbase.com/v2/exchange-rates?currency=USD', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      return { v: Number((await r.json()).data.rates.BRL), p: null, at: new Date().toISOString() };
+    }],
     ['er-api', async () => {
       const r = await fetch('https://open.er-api.com/v6/latest/USD', { headers: UA });
       const j = await r.json();
       return { v: Number(j.rates.BRL), p: null, at: new Date().toISOString() };
     }],
   ];
+  const tentaCom = async () => {
+    let velho = null;
+    for (const [nome, fn] of fontes.filter(f => ['stooq', 'yahoo', 'coinbase-fx', 'awesome', 'er-api'].includes(f[0]))) {
+      if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
+      try {
+        const q = await Promise.race([fn(), tm(nome === 'stooq' ? 5000 : 2500)]);
+        if (!(q && q.v > 0)) throw new Error('vazio');
+        if ((nome === 'yahoo' || nome === 'awesome') && Date.now() - new Date(q.at).getTime() > 10 * 60000) { if (!velho) velho = { ...q, src: nome }; continue; }
+        return { ...q, src: nome };
+      } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
+    }
+    return velho;
+  };
   const tenta = async (nomes) => {
     for (const [nome, fn] of fontes.filter(f => nomes.includes(f[0]))) {
       if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
-      try { const q = await Promise.race([fn(), tm(2500)]); if (q && q.v > 0) return { ...q, src: nome }; throw new Error('vazio'); } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
+      try { const q = await Promise.race([fn(), tm(nome === 'stooq' ? 5000 : 2500)]); if (q && q.v > 0) return { ...q, src: nome }; throw new Error('vazio'); } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
     }
     return null;
   };
-  const [com, usdt] = await Promise.all([tenta(['stooq', 'yahoo', 'awesome', 'er-api']), tenta(['binance-vision', 'mb-v4', 'mercadobitcoin', 'binance', 'coinbase'])]);
-  if (com) { com.fechado = com.src !== 'er-api' && Date.now() - new Date(com.at).getTime() > 10 * 60000; COT.com = com; }
+  const [com, usdt] = await Promise.all([tentaCom(), tenta(['binance-vision', 'mb-v4', 'mercadobitcoin', 'binance', 'coinbase'])]);
+  if (com) { com.fechado = (com.src === 'yahoo' || com.src === 'awesome') && Date.now() - new Date(com.at).getTime() > 10 * 60000; COT.com = com; }
   if (usdt) COT.usdt = usdt;
   COT.t = Date.now(); COT.v = (COT.com || COT.usdt || {}).v || null;
   return COT;
