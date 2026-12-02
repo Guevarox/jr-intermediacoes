@@ -1,7 +1,7 @@
-// JR Intermediações v37
+// JR Intermediações v38
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v37';
+const VERSION = 'v38';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -414,22 +414,45 @@ const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
-let COT = { v: null, p: null, t: 0, at: null }, COT_ERR = 0;
+let COT = { v: null, p: null, t: 0, at: null, src: null }, COT_BAD = {};
 async function cotacao() {
   if (COT.v && Date.now() - COT.t < 2000) return COT;
-  if (Date.now() - COT_ERR < 20000 && COT.v) return COT;
   const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
-  try {
-    const r = await Promise.race([fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { headers: { 'user-agent': 'jr-intermediacoes' } }), tm(3000)]);
-    if (!r.ok) throw new Error('http ' + r.status);
-    const j = await r.json(); const q = j && j.USDBRL;
-    if (q && Number(q.bid) > 0) { COT = { v: Number(q.bid), p: Number(q.pctChange), t: Date.now(), at: new Date(Number(q.timestamp) * 1000 || Date.now()).toISOString() }; return COT; }
-  } catch (e) { COT_ERR = Date.now(); if (COT.v) return COT; }
-  try {
-    const r = await Promise.race([fetch('https://open.er-api.com/v6/latest/USD'), tm(3000)]);
-    const j = await r.json();
-    if (j && j.rates && j.rates.BRL) { COT = { v: Number(j.rates.BRL), p: null, t: Date.now(), at: new Date().toISOString() }; return COT; }
-  } catch (e) {}
+  const UA = { 'user-agent': 'Mozilla/5.0 (compatible; JR-Intermediacoes/1.0)', accept: 'application/json' };
+  const fontes = [
+    ['yahoo', async () => {
+      const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/BRL=X?interval=1m&range=1d', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const m = (await r.json()).chart.result[0].meta;
+      const v = Number(m.regularMarketPrice), pc = Number(m.chartPreviousClose || m.previousClose);
+      return { v, p: pc ? (v / pc - 1) * 100 : null, at: new Date((m.regularMarketTime || Date.now() / 1000) * 1000).toISOString() };
+    }],
+    ['awesome', async () => {
+      const r = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const q = (await r.json()).USDBRL;
+      return { v: Number(q.bid), p: Number(q.pctChange), at: new Date(Number(q.timestamp) * 1000).toISOString() };
+    }],
+    ['binance', async () => {
+      const r = await fetch('https://api.binance.com/api/v3/ticker/24hr?symbol=USDTBRL', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const q = await r.json();
+      return { v: Number(q.lastPrice), p: Number(q.priceChangePercent), at: new Date(Number(q.closeTime) || Date.now()).toISOString() };
+    }],
+    ['er-api', async () => {
+      const r = await fetch('https://open.er-api.com/v6/latest/USD', { headers: UA });
+      const j = await r.json();
+      return { v: Number(j.rates.BRL), p: null, at: new Date().toISOString() };
+    }],
+  ];
+  for (const [nome, fn] of fontes) {
+    if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
+    try {
+      const q = await Promise.race([fn(), tm(2500)]);
+      if (q && q.v > 0) { COT = { ...q, t: Date.now(), src: nome }; return COT; }
+      throw new Error('vazio');
+    } catch (e) { COT_BAD[nome] = Date.now(); }
+  }
   return COT;
 }
 
@@ -669,7 +692,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
     }
 
-    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { usd_brl: ct.v, variacao: ct.p, at: ct.at } : { erro: 'indisponível' }); }
+    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { usd_brl: ct.v, variacao: ct.p, at: ct.at, fonte: ct.src } : { erro: 'indisponível' }); }
     const me = await usuarioAtual(req, env);
     if (url.pathname.startsWith('/api/')) {
       if (!me) return json({ erro: 'login' }, 401);
