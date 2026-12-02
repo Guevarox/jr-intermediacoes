@@ -1,7 +1,7 @@
-// JR Intermediações v40
+// JR Intermediações v41
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v40';
+const VERSION = 'v41';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -422,7 +422,7 @@ const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
-let COT = { v: null, t: 0, com: null, usdt: null }, COT_BAD = {};
+let COT = { v: null, t: 0, com: null, usdt: null }, COT_BAD = {}, COT_ERR = {};
 async function cotacao() {
   if (COT.v && Date.now() - COT.t < 2000) return COT;
   const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
@@ -453,6 +453,23 @@ async function cotacao() {
       const t = (await r.json()).ticker;
       return { v: Number(t.last), p: Number(t.open) ? (Number(t.last) / Number(t.open) - 1) * 100 : null, at: new Date(Number(t.date) * 1000 || Date.now()).toISOString() };
     }],
+    ['binance-vision', async () => {
+      const r = await fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=USDTBRL', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const q = await r.json();
+      return { v: Number(q.lastPrice), p: Number(q.priceChangePercent), at: new Date(Number(q.closeTime) || Date.now()).toISOString() };
+    }],
+    ['mb-v4', async () => {
+      const r = await fetch('https://api.mercadobitcoin.net/api/v4/tickers?symbols=USDT-BRL', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      const t = (await r.json())[0];
+      return { v: Number(t.last), p: Number(t.open) ? (Number(t.last) / Number(t.open) - 1) * 100 : null, at: new Date(Number(t.date) * 1000 || Date.now()).toISOString() };
+    }],
+    ['coinbase', async () => {
+      const r = await fetch('https://api.coinbase.com/v2/prices/USDT-BRL/spot', { headers: UA });
+      if (!r.ok) throw new Error('http ' + r.status);
+      return { v: Number((await r.json()).data.amount), p: null, at: new Date().toISOString() };
+    }],
     ['er-api', async () => {
       const r = await fetch('https://open.er-api.com/v6/latest/USD', { headers: UA });
       const j = await r.json();
@@ -462,11 +479,11 @@ async function cotacao() {
   const tenta = async (nomes) => {
     for (const [nome, fn] of fontes.filter(f => nomes.includes(f[0]))) {
       if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
-      try { const q = await Promise.race([fn(), tm(2500)]); if (q && q.v > 0) return { ...q, src: nome }; throw 0; } catch (e) { COT_BAD[nome] = Date.now(); }
+      try { const q = await Promise.race([fn(), tm(2500)]); if (q && q.v > 0) return { ...q, src: nome }; throw new Error('vazio'); } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
     }
     return null;
   };
-  const [com, usdt] = await Promise.all([tenta(['yahoo', 'awesome', 'er-api']), tenta(['mercadobitcoin', 'binance'])]);
+  const [com, usdt] = await Promise.all([tenta(['yahoo', 'awesome', 'er-api']), tenta(['binance-vision', 'mb-v4', 'mercadobitcoin', 'binance', 'coinbase'])]);
   if (com) { com.fechado = com.src !== 'er-api' && Date.now() - new Date(com.at).getTime() > 10 * 60000; COT.com = com; }
   if (usdt) COT.usdt = usdt;
   COT.t = Date.now(); COT.v = (COT.com || COT.usdt || {}).v || null;
@@ -709,7 +726,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
     }
 
-    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { dolar: ct.com, usdt: ct.usdt } : { erro: 'indisponível' }); }
+    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { dolar: ct.com, usdt: ct.usdt, ...(url.searchParams.has('debug') ? { falhas: COT_ERR } : {}) } : { erro: 'indisponível', falhas: COT_ERR }); }
     const me = await usuarioAtual(req, env);
     if (url.pathname.startsWith('/api/')) {
       if (!me) return json({ erro: 'login' }, 401);
