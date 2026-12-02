@@ -1,7 +1,7 @@
-// JR Intermediações v30
+// JR Intermediações v31
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v30';
+const VERSION = 'v31';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -211,7 +211,7 @@ function render(){
  document.querySelector('nav [data-t=hist]').textContent=todos()?'Por funcionário':'Meus lançamentos';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
  var tb=D.reais_disp||0;
- $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Meus dólares')+'</span><b>'+usd(tot)+'</b></div><div class="stat rd"><span>Reais disponíveis</span><b class="'+(tb<0?'neg':'')+'">'+brl(tb)+'</b></div><div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div>';
+ $('resumo').innerHTML='<div class="stat"><span>'+(todos()?'Dólares com funcionários':'Meus dólares')+'</span><b>'+usd(tot)+'</b></div>'+(D.me.admin?'<div class="stat rd"><span>Reais disponíveis</span><b class="'+(tb<0?'neg':'')+'">'+brl(tb)+'</b></div>':'<div class="stat"><span>Lançamentos hoje</span><b>'+tc+'</b></div>')+'<div class="stat"><span>Recebido hoje</span><b>'+usd(tu)+'</b></div><div class="stat"><span>Pago em reais hoje</span><b>'+brl(tr)+'</b></div>';
  var h='';D.funcionarios.forEach(function(f){h+='<tr class="lk" onclick="verLista('+f.id+')"><td class="nm">'+esc(f.nome)+(f.saldo_inicial?'<span class="sm">anterior '+F2.format(f.saldo_inicial)+'</span>':'')+'</td><td class="n">'+F2.format(f.reais)+'</td><td class="n '+(f.saldo<0?'neg':'pos')+'">'+F2.format(f.saldo)+'</td><td class="x"><button class="ver" onclick="verLista('+f.id+')">Ver</button></td></tr>'});
  if(h)h='<div class="tw"><table class="tbl"><thead><tr><th>Funcionário</th><th class="n">Reais pagos</th><th class="n">Saldo US$</th><th class="x"></th></tr></thead><tbody>'+h+'</tbody></table></div>';
  $('lista-saldos').innerHTML=h||'<div class="muted">'+(D.me.admin?'Cadastre os funcionários na aba Funcionários.':'Nada ainda.')+'</div>';
@@ -224,7 +224,7 @@ function render(){
  pend.forEach(function(e){ph+='<div class="row"><div><div class="t">'+esc(nomeF(e.funcionario_id))+' · '+usd(e.usd)+'</div><div class="s">'+(e.tipo==='saida'?'Saída':'Saída')+(e.obs?' · '+esc(e.obs):'')+' · '+dt(e.criado)+'</div></div>'+(D.me.admin?'<div class="acts"><button class="edit ok" onclick="decidir('+e.id+',1)">Aceitar</button><button class="del" onclick="decidir('+e.id+',0)">Recusar</button></div>':'')+'</div>'});
  $('aprov').style.display=pend.length?'':'none';$('aprov-lista').innerHTML=ph;
  document.querySelector('nav [data-t=saldos]').textContent='Saldos'+(D.me.admin&&pend.length?' ('+pend.length+')':'');
-  if(D.me.admin)extrato();$('r-disp').textContent=brl(D.reais_disp||0);$('c-disp').innerHTML='Reais disponíveis: <b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b>';
+  if(D.me.admin)extrato();$('r-disp').textContent=brl(D.reais_disp||0);$('c-disp').style.display=D.me.admin?'':'none';if(D.me.admin)$('c-disp').innerHTML='Reais disponíveis: <b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b>';
  hist();calc();listaCambio();
 }
 var MR=0;
@@ -247,7 +247,7 @@ function hist(){
  function noP(x){var d=ymd(x.criado);return (!de||d>=de)&&(!ate||d<=ate)}
  if(todos()){var ch='<button class="'+(f?'':'on')+'" onclick="verF(null)">Todos</button>';D.funcionarios.forEach(function(x){ch+='<button class="'+(f===x.id?'on':'')+'" onclick="verF('+x.id+')">'+esc(x.nome)+'</button>'});$('h-chips').innerHTML=ch}else $('h-chips').innerHTML='';
  var qc=0,ru=0,rr=0,en=0,sd=0;D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c)){qc++;ru+=c.usd;rr+=c.reais}});D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&eok(e)&&noP(e))en+=e.usd});D.funcionarios.forEach(function(x){if(!f||x.id===f)sd+=x.saldo});
- $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div><div class="stat rd"><span>Reais disponíveis</span><b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b></div><div class="stat"><span>Recebido no período</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Saídas</span><b>'+usd(en)+'</b></div>';
+ $('h-resumo').innerHTML='<div class="stat"><span>Saldo em dólar</span><b>'+usd(sd)+'</b></div>'+(D.me.admin?'<div class="stat rd"><span>Reais disponíveis</span><b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b></div>':'<div class="stat"><span>Lançamentos no período</span><b>'+qc+'</b></div>')+'<div class="stat"><span>Recebido no período</span><b>'+usd(ru)+'</b></div><div class="stat"><span>Pago em reais</span><b>'+brl(rr)+'</b></div><div class="stat"><span>Saídas</span><b>'+usd(en)+'</b></div>';
  D.cambios.forEach(function(c){if((!f||c.funcionario_id===f)&&noP(c))L.push({k:'c',x:c})});
  D.entregas.forEach(function(e){if((!f||e.funcionario_id===f)&&noP(e))L.push({k:'e',x:e})});
  if(!f)D.creditos.forEach(function(r){if(noP(r))L.push({k:'r',x:r})});
@@ -404,7 +404,7 @@ async function api(req, env, path, me) {
     const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
     const meOut = { ...me, fid: myf };
-    return json({ me: meOut, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: r2(pool.v), creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
+    return json({ me: meOut, como, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
