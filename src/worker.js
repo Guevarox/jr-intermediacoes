@@ -1,7 +1,7 @@
-// JR Intermediações v46
+// JR Intermediações v47
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v46';
+const VERSION = 'v47';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -244,7 +244,8 @@ function dt(iso){var d=new Date(iso);return d.toLocaleDateString('pt-BR')+' '+d.
 function hoje(iso){return new Date(iso).toDateString()===new Date().toDateString()}
 function msg(t){var m=$('msg');m.textContent=t;m.style.display='block';setTimeout(function(){m.style.display='none'},2000)}
 function api(method,path,body){return fetch('/api/'+path,{method:method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j.erro){alert(j.erro);throw 0}return j})}
-function carregar(){return api('GET','dados').then(function(j){D=j;render()})}
+var ETAG='';function pegaDados(force){return fetch('/api/dados',{cache:'no-store',headers:(!force&&ETAG)?{'if-none-match':ETAG}:{}}).then(function(r){if(r.status===401){location.reload();throw 0}if(r.status===304)return null;ETAG=r.headers.get('etag')||'';return r.json()})}
+function carregar(){return pegaDados(true).then(function(j){if(j){if(j.erro){alert(j.erro);throw 0}var c=D.cotacao;D=j;if(c)D.cotacao=c;render()}})}
 function pode(p){return D.me.admin||D.me[p]}
 function todos(){return D.me.admin||D.me.p_ver_todos}
 function nomeF(id){for(var i=0;i<D.funcionarios.length;i++)if(D.funcionarios[i].id===id)return D.funcionarios[i].nome;return '—'}
@@ -354,10 +355,10 @@ function salvarSenha(ev){ev.preventDefault();var a=$('sx-1').value,b=$('sx-2').v
 function delFunc(id){if(confirm('Excluir este funcionário?'))api('DELETE','funcionario/'+id).then(carregar)}
 function delC(id){if(confirm('Excluir este lançamento?'))api('DELETE','cambio/'+id).then(carregar)}
 function delE(id){if(confirm('Excluir esta saída?'))api('DELETE','entrega/'+id).then(carregar)}
-var POLL=0;function atualizar(){if(document.hidden||POLL)return;POLL=1;fetch('/api/dados',{cache:'no-store'}).then(function(r){if(r.status===401){location.reload();throw 0}return r.json()}).then(function(j){if(j&&!j.erro){D=j;render()}}).catch(function(){}).then(function(){POLL=0})}
+var POLL=0;function atualizar(){if(document.hidden||POLL)return;POLL=1;pegaDados(false).then(function(j){if(j&&!j.erro){var c=D.cotacao;D=j;if(c)D.cotacao=c;render()}}).catch(function(){}).then(function(){POLL=0})}
 setInterval(atualizar,5000);
 var CP=0;function atCot(){if(document.hidden||CP)return;CP=1;fetch('/cotacao',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&(j.dolar||j.usdt)){D.cotacao=j;pintaCot()}}).catch(function(){}).then(function(){CP=0})}
-setInterval(atCot,2000);document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
+setInterval(atCot,2000);atCot();document.addEventListener('visibilitychange',function(){if(!document.hidden)atualizar()});window.addEventListener('focus',atualizar);
 permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-ate').value=ymd(new Date());carregar();
 `;
 
@@ -372,9 +373,14 @@ const APP = HEAD
  + '</main>' + SIGN + '<div class="sx" id="sx" style="display:none"><form class="card" onsubmit="salvarSenha(event)"><div class="h" id="sx-t">Trocar senha</div><div class="muted" id="sx-m"></div><label for="sx-1">Senha nova</label><input type="password" id="sx-1" autocomplete="new-password"><label for="sx-2">Repita a senha nova</label><input type="password" id="sx-2" autocomplete="new-password"><button class="btn">Salvar senha</button><button type="button" class="btn ghost" id="sx-c" onclick="fecharSenha()">Cancelar</button></form></div>' + '<div class="msg" id="msg"></div><script>' + APP_JS + '</script></body></html>';
 
 // ---------- banco ----------
+const SCHEMA = 47;
 let ready = false;
 async function init(env) {
   if (ready) return;
+  try {
+    const r = await env.DB.prepare("SELECT v FROM meta WHERE k='schema'").first();
+    if (r && Number(r.v) >= SCHEMA) { ready = true; return; }
+  } catch (e) {}
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS funcionarios (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, usuario TEXT UNIQUE, senha_hash TEXT, salt TEXT, admin INTEGER DEFAULT 0, p_cambio INTEGER DEFAULT 1, p_entrega INTEGER DEFAULT 0, p_excluir INTEGER DEFAULT 0, p_ver_todos INTEGER DEFAULT 0, saldo_inicial REAL DEFAULT 0, criado TEXT NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS cambios (id INTEGER PRIMARY KEY AUTOINCREMENT, funcionario_id INTEGER NOT NULL, cliente TEXT, cotacao REAL NOT NULL, usd REAL NOT NULL, reais REAL NOT NULL, criado_por INTEGER, criado TEXT NOT NULL)'),
@@ -387,6 +393,15 @@ async function init(env) {
   try { await env.DB.prepare("ALTER TABLE entregas ADD COLUMN status TEXT DEFAULT 'ok'").run(); } catch (e) {}
   try { await env.DB.prepare("ALTER TABLE funcionarios ADD COLUMN trocar_senha INTEGER DEFAULT 1").run(); } catch (e) {}
   try { await env.DB.prepare("ALTER TABLE funcionarios ADD COLUMN saldo_inicial_brl REAL DEFAULT 0").run(); } catch (e) {}
+  await env.DB.batch([
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ix_cambios_func ON cambios(funcionario_id)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ix_cambios_criado ON cambios(criado)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ix_entregas_func ON entregas(funcionario_id)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ix_reais_criado ON reais_mov(criado)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS ix_sessoes_func ON sessoes(funcionario_id)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'),
+    env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)").bind(String(SCHEMA)),
+  ]);
   ready = true;
 }
 
@@ -408,21 +423,29 @@ const MASTER = { id: 0, nome: 'Administrador', admin: 1, p_cambio: 1, p_entrega:
 async function usuarioAtual(req, env) {
   const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)jp=([a-f0-9]{64})/);
   if (!m) return null;
-  const s = await env.DB.prepare('SELECT funcionario_id, expira FROM sessoes WHERE token=?').bind(m[1]).first();
-  if (!s || s.expira < new Date().toISOString()) return null;
-  if (s.funcionario_id === 0) return MASTER;
-  const f = await env.DB.prepare('SELECT id, nome, admin, p_cambio, p_entrega, p_excluir, p_ver_todos, trocar_senha FROM funcionarios WHERE id=? AND usuario IS NOT NULL').bind(s.funcionario_id).first();
-  return f || null;
+  const r = await env.DB.prepare('SELECT s.funcionario_id AS sid, s.expira, f.id, f.nome, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos, f.trocar_senha FROM sessoes s LEFT JOIN funcionarios f ON f.id = s.funcionario_id AND f.usuario IS NOT NULL WHERE s.token=?').bind(m[1]).first();
+  if (!r || r.expira < new Date().toISOString()) return null;
+  if (r.sid === 0) return MASTER;
+  if (r.id == null) return null;
+  return { id: r.id, nome: r.nome, admin: r.admin, p_cambio: r.p_cambio, p_entrega: r.p_entrega, p_excluir: r.p_excluir, p_ver_todos: r.p_ver_todos, trocar_senha: r.trocar_senha };
 }
 
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const html = (h) => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+const ETAGS = new Map();
+async function etagDe(t) { if (!ETAGS.has(t)) ETAGS.set(t, '"' + hex(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t))) + '"'); return ETAGS.get(t); }
+const html = (h) => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+async function pagina(req, h) {
+  const tag = await etagDe(h);
+  const hd = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-cache', etag: tag };
+  if (req.headers.get('if-none-match') === tag) return new Response(null, { status: 304, headers: hd });
+  return new Response(h, { headers: hd });
+}
 const r2 = (n) => Math.round(n * 100) / 100;
 const vt = (u) => u.admin || u.p_ver_todos;
 const masterUser = (env) => String(env.USER || 'admin').trim().toLowerCase();
 
 // ---------- API ----------
-let COT = { v: null, t: 0, com: null, usdt: null }, COT_BAD = {}, COT_ERR = {};
+let COT = { v: null, t: 0, com: null, usdt: null }, COT_BAD = {}, COT_ERR = {}, YPREV = null;
 async function cotacao() {
   if (COT.v && Date.now() - COT.t < 2000) return COT;
   const tm = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
@@ -497,26 +520,30 @@ async function cotacao() {
   ];
   const tentaCom = async () => {
     let velho = null;
-    for (const [nome, fn] of fontes.filter(f => ['stooq', 'yahoo', 'coinbase-fx', 'awesome', 'er-api'].includes(f[0]))) {
-      if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
+    for (const nome of ['coinbase-fx', 'yahoo', 'awesome', 'er-api']) { const fn = (fontes.find(f => f[0] === nome) || [])[1]; if (!fn) continue;
+      if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < (/http 4(03|51)/.test(COT_ERR[nome] || '') ? 900000 : 60000)) continue;
       try {
         const q = await Promise.race([fn(), tm(nome === 'stooq' ? 5000 : 2500)]);
         if (!(q && q.v > 0)) throw new Error('vazio');
         if ((nome === 'yahoo' || nome === 'awesome') && Date.now() - new Date(q.at).getTime() > 10 * 60000) { if (!velho) velho = { ...q, src: nome }; continue; }
-        if (q.p == null && velho && velho.p != null) { const pc = velho.v / (1 + velho.p / 100); q.p = (q.v / pc - 1) * 100; }
+        if (q.p == null && velho && velho.p != null) YPREV = { pc: velho.v / (1 + velho.p / 100), t: Date.now() };
+        if (q.p == null && (!YPREV || Date.now() - YPREV.t > 600000)) {
+          try { const y = await Promise.race([fontes.find(f => f[0] === 'yahoo')[1](), tm(2500)]); if (y && y.v > 0 && y.p != null) YPREV = { pc: y.v / (1 + y.p / 100), t: Date.now() }; } catch (e) {}
+        }
+        if (q.p == null && YPREV) q.p = (q.v / YPREV.pc - 1) * 100;
         return { ...q, src: nome };
       } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
     }
     return velho;
   };
   const tenta = async (nomes) => {
-    for (const [nome, fn] of fontes.filter(f => nomes.includes(f[0]))) {
-      if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < 60000) continue;
+    for (const nome of nomes) { const fn = (fontes.find(f => f[0] === nome) || [])[1]; if (!fn) continue;
+      if (COT_BAD[nome] && Date.now() - COT_BAD[nome] < (/http 4(03|51)/.test(COT_ERR[nome] || '') ? 900000 : 60000)) continue;
       try { const q = await Promise.race([fn(), tm(nome === 'stooq' ? 5000 : 2500)]); if (q && q.v > 0) return { ...q, src: nome }; throw new Error('vazio'); } catch (e) { COT_BAD[nome] = Date.now(); COT_ERR[nome] = String(e && e.message || e); }
     }
     return null;
   };
-  const [com, usdt] = await Promise.all([tentaCom(), tenta(['binance-vision', 'mb-v4', 'mercadobitcoin', 'binance', 'coinbase'])]);
+  const [com, usdt] = await Promise.all([tentaCom(), tenta(['mb-v4', 'coinbase', 'binance-vision', 'mercadobitcoin', 'binance'])]);
   if (com) { com.fechado = (com.src === 'yahoo' || com.src === 'awesome') && Date.now() - new Date(com.at).getTime() > 10 * 60000; COT.com = com; }
   if (usdt) COT.usdt = usdt;
   COT.t = Date.now(); COT.v = (COT.com || COT.usdt || {}).v || null;
@@ -550,22 +577,32 @@ async function api(req, env, path, me) {
 
   if (m === 'GET' && path === 'dados') {
     const myf = await meuFid(env, me);
-    const so = vt(me) ? '' : ' WHERE f.id=' + me.id;
-    const so2 = vt(me) ? '' : ' WHERE funcionario_id=' + me.id;
-    const f = await env.DB.prepare(`SELECT f.id, f.nome, ${me.admin ? 'f.usuario, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos,' : ''}
-      f.saldo_inicial, f.saldo_inicial + COALESCE((SELECT SUM(usd) FROM cambios WHERE funcionario_id=f.id),0) - COALESCE((SELECT SUM(usd) FROM entregas WHERE funcionario_id=f.id AND COALESCE(status,'ok')='ok'),0) AS saldo,
-      COALESCE((SELECT SUM(reais) FROM cambios WHERE funcionario_id=f.id),0) AS reais,
-      (SELECT COUNT(*) FROM cambios WHERE funcionario_id=f.id) AS qtd
-      FROM funcionarios f${so} ORDER BY f.nome`).all();
-    const rm = me.admin ? (await env.DB.prepare('SELECT * FROM reais_mov ORDER BY criado DESC').all()).results : [];
-    const pool = await env.DB.prepare('SELECT COALESCE((SELECT SUM(valor) FROM reais_mov),0) - COALESCE((SELECT SUM(reais) FROM cambios),0) AS v').first();
-    const c = await env.DB.prepare('SELECT * FROM cambios' + so2 + ' ORDER BY criado DESC').all();
-    const e = await env.DB.prepare('SELECT * FROM entregas' + so2 + ' ORDER BY criado DESC').all();
-    const fe = me.admin ? (await env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60').all()).results : [];
+    const todosV = vt(me), id = Number(me.id) || 0;
+    const so = todosV ? '' : ' WHERE f.id=' + id;
+    const so2 = todosV ? '' : ' WHERE funcionario_id=' + id;
+    const q = [
+      env.DB.prepare(`SELECT f.id, f.nome, ${me.admin ? 'f.usuario, f.admin, f.p_cambio, f.p_entrega, f.p_excluir, f.p_ver_todos,' : ''} f.saldo_inicial,
+        f.saldo_inicial + COALESCE(c.usd,0) - COALESCE(e.usd,0) AS saldo, COALESCE(c.reais,0) AS reais, COALESCE(c.n,0) AS qtd
+        FROM funcionarios f
+        LEFT JOIN (SELECT funcionario_id, SUM(usd) usd, SUM(reais) reais, COUNT(*) n FROM cambios GROUP BY funcionario_id) c ON c.funcionario_id = f.id
+        LEFT JOIN (SELECT funcionario_id, SUM(usd) usd FROM entregas WHERE COALESCE(status,'ok')='ok' GROUP BY funcionario_id) e ON e.funcionario_id = f.id
+        ${so} ORDER BY f.nome`),
+      env.DB.prepare('SELECT * FROM cambios' + so2 + ' ORDER BY criado DESC'),
+      env.DB.prepare('SELECT * FROM entregas' + so2 + ' ORDER BY criado DESC'),
+    ];
+    if (me.admin) q.push(
+      env.DB.prepare('SELECT * FROM reais_mov ORDER BY criado DESC'),
+      env.DB.prepare('SELECT COALESCE((SELECT SUM(valor) FROM reais_mov),0) - COALESCE((SELECT SUM(reais) FROM cambios),0) AS v'),
+      env.DB.prepare('SELECT * FROM fechamentos ORDER BY criado DESC LIMIT 60'));
+    const res = (await env.DB.batch(q)).map(x => (x && x.results) || []);
     const como = /(?:^|;\s*)jpa=[a-f0-9]{64}/.test(req.headers.get('cookie') || '');
-    const meOut = { ...me, fid: myf };
-    const ct = await cotacao();
-    return json({ me: meOut, como, cotacao: ct.v ? { dolar: ct.com, usdt: ct.usdt } : null, funcionarios: f.results.map(x => ({ ...x, saldo: r2(x.saldo) })), reais_disp: me.admin ? r2(pool.v) : null, creditos: rm, cambios: c.results, entregas: e.results, fechamentos: fe });
+    const corpo = JSON.stringify({ me: { ...me, fid: myf }, como,
+      funcionarios: res[0].map(x => ({ ...x, saldo: r2(x.saldo) })),
+      reais_disp: me.admin ? r2((res[4][0] || {}).v || 0) : null, creditos: me.admin ? res[3] : [],
+      cambios: res[1], entregas: res[2], fechamentos: me.admin ? res[5] : [] });
+    const tag = '"' + hex(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(corpo))) + '"';
+    if (req.headers.get('if-none-match') === tag) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-cache' } });
+    return new Response(corpo, { headers: { 'content-type': 'application/json', etag: tag, 'cache-control': 'no-cache' } });
   }
 
   const body = (m === 'POST' || m === 'PUT') ? await req.json().catch(() => ({})) : {};
@@ -721,9 +758,9 @@ async function api(req, env, path, me) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    await init(env);
+    if (url.pathname !== '/cotacao') await init(env);
 
     if (url.pathname === '/login' && req.method === 'POST') {
       const f = await req.formData();
@@ -759,12 +796,21 @@ export default {
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'jp=; Path=/; Max-Age=0' } });
     }
 
-    if (url.pathname === '/cotacao') { const ct = await cotacao(); return json(ct.v ? { dolar: ct.com, usdt: ct.usdt, ...(url.searchParams.has('debug') ? { falhas: COT_ERR } : {}) } : { erro: 'indisponível', falhas: COT_ERR }); }
+    if (url.pathname === '/cotacao') {
+      const dbg = url.searchParams.has('debug');
+      const ck = new Request('https://cache.local/cotacao-v1');
+      const cache = caches.default;
+      if (!dbg) { const hit = await cache.match(ck); if (hit) return new Response(hit.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); }
+      const ct = await cotacao();
+      const corpo = JSON.stringify(ct.v ? { dolar: ct.com, usdt: ct.usdt, ...(dbg ? { falhas: COT_ERR } : {}) } : { erro: 'indisponível', falhas: COT_ERR });
+      if (ct.v && !dbg) ctx.waitUntil(cache.put(ck, new Response(corpo, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=2' } })));
+      return new Response(corpo, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
     const me = await usuarioAtual(req, env);
     if (url.pathname.startsWith('/api/')) {
       if (!me) return json({ erro: 'login' }, 401);
       return api(req, env, url.pathname.slice(5), me);
     }
-    return html(me ? APP : LOGIN(false));
+    return me ? pagina(req, APP) : html(LOGIN(false));
   },
 };
