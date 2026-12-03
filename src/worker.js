@@ -1,7 +1,7 @@
-// JR Intermediações v48
+// JR Intermediações v49
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v48';
+const VERSION = 'v49';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -40,13 +40,13 @@ section{display:none}section.on{display:block}
 .stat{min-width:0}@media(max-width:380px){.stat b{font-size:16px}.stat{padding:10px}}
 .tbl tr.lk{cursor:pointer}.tbl tr.lk:hover td{background:rgba(255,255,255,.03)}
 #c-cli,#e-obs,#f-nome,#r-obs{text-transform:uppercase}#c-cli::placeholder,#e-obs::placeholder,#f-nome::placeholder{text-transform:none}
-.cot{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1fr;align-items:center;min-height:52px;padding:7px 12px;background:rgba(11,42,39,.75);border-bottom:1px solid rgba(50,188,173,.25);color:#9fe3da;font-variant-numeric:tabular-nums}
-.cot .q{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;min-width:0;overflow:hidden}
-.cot .lb{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#7fbfb6;white-space:nowrap}.cot .lb small{text-transform:none;letter-spacing:0;color:#d9b25f}
-.cot .r{display:flex;align-items:baseline;gap:6px;white-space:nowrap}.cot b{color:#fff;font-size:17px;min-width:7.2ch;text-align:right}.cot .up,.cot .dn{font-size:13px;min-width:5.6ch}.cot .up{color:#4ade80}.cot .dn{color:#ff7a70}
-.cot .q+.q{border-left:1px solid rgba(159,227,218,.2)}.cot .hr{display:none}
-@media(min-width:700px){.cot{grid-template-columns:1fr 1fr auto;gap:0 18px}.cot .hr{display:block;color:#7a8c94;font-size:12px;min-width:8ch}}
-@media(max-width:480px){.cot b{font-size:15px}}
+.cot{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:16px;height:26px;padding:0 12px;background:rgba(7,11,16,.6);border-bottom:1px solid rgba(255,255,255,.05);color:#8a9aa3;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.cot .q{display:inline-flex;align-items:baseline;gap:6px}
+.cot .lb{color:#6f8089;font-size:11px;letter-spacing:.06em;text-transform:uppercase}.cot .lb small{text-transform:none;letter-spacing:0;color:#b8995a}
+.cot .r{display:inline-flex;align-items:baseline;gap:5px}.cot b{color:#cfd8dc;font-weight:600;font-size:12.5px;min-width:6.6ch;text-align:right}
+.cot .up,.cot .dn{font-size:11px;min-width:5ch}.cot .up{color:#5fbf8a}.cot .dn{color:#d97a72}
+.cot .q+.q{padding-left:16px;border-left:1px solid rgba(255,255,255,.08)}.cot .hr{color:#5d6b72;font-size:11px;min-width:7ch}
+@media(max-width:420px){.cot{gap:10px}.cot .q+.q{padding-left:10px}.cot .hr{display:none}.cot .lb{font-size:10px}}
 .ver{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px;margin:10px 0}
@@ -280,7 +280,7 @@ function render(){
 }
 function pintaCot(){var ct=COTX||D.cotacao;if(!ct)return;$('cot').style.display='';
  function q(nm,x,extra){if(!x)return '<span class="q"><span class="lb">'+nm+'</span><span class="r"><b>R$ …</b></span></span>';var pc=x.p;return '<span class="q"><span class="lb">'+nm+(extra||'')+'</span><span class="r"><b>R$ '+F4.format(x.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲':'▼')+F2.format(Math.abs(pc))+'%</span>':'')+'</span></span>'}
- $('cot').innerHTML=q('Dólar internacional',ct.dolar,ct.dolar&&ct.dolar.fechado?' <small>· fechado</small>':'')+q('USDT',ct.usdt)+'<small class="hr">'+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>';
+ $('cot').innerHTML=q('Dólar',ct.dolar,ct.dolar&&ct.dolar.fechado?' <small>· fechado</small>':'')+q('USDT',ct.usdt)+'<small class="hr">'+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</small>';
 }
 
 var MR=0;
@@ -364,8 +364,8 @@ permsForm();limparFunc();$('c-dia').value=ymd(new Date());$('h-de').value=$('h-a
 `;
 
 const APP = HEAD
- + '<div class="banner" id="banner" style="display:none"></div><header><div class="tt"><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="tag">Import &amp; Export</div></div><div class="who" id="who"></div></header>'
- + '<div class="cot" id="cot"><span class="q"><span class="lb">Dólar internacional</span><span class="r"><b>R$ …</b></span></span><span class="q"><span class="lb">USDT</span><span class="r"><b>R$ …</b></span></span></div><nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="reais" onclick="tab(\'reais\')">Reais</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
+ + '<div class="cot" id="cot"><span class="q"><span class="lb">Dólar</span><span class="r"><b>R$ …</b></span></span><span class="q"><span class="lb">USDT</span><span class="r"><b>R$ …</b></span></span></div><div class="banner" id="banner" style="display:none"></div><header><div class="tt"><h1>JR <span>Intermediações</span><small>' + VERSION + '</small></h1><div class="tag">Import &amp; Export</div></div><div class="who" id="who"></div></header>'
+ + '<nav><button class="on" data-t="saldos" onclick="tab(\'saldos\')">Saldos</button><button data-t="cambio" onclick="tab(\'cambio\')">Novo lançamento</button><button data-t="hist" onclick="tab(\'hist\')">Por funcionário</button><button data-t="func" onclick="tab(\'func\')">Funcionários</button><button data-t="reais" onclick="tab(\'reais\')">Reais</button><button data-t="fech" onclick="tab(\'fech\')">Fechamento</button></nav>'
  + '<main>'
  + '<section id="t-saldos" class="on"><div class="card aprov" id="aprov" style="display:none"><div class="h">Aguardando aprovação</div><div id="aprov-lista"></div></div><div class="grid" id="resumo"></div><div class="card"><div class="h">Saldo de cada funcionário</div><div id="lista-saldos"></div></div></section>'
  + '<section id="t-cambio"><div class="filtro"><input type="date" id="c-dia" onchange="listaCambio()" onclick="abrirCal(this)"><button type="button" class="btn sm ghost" onclick="diaHoje()">Hoje</button><button type="button" class="btn sm ghost" onclick="diaTodos()">Todos</button></div><div class="disp" id="c-disp"></div><div class="grid t3" id="c-tot"></div><form class="card cf" onsubmit="salvarCambio(event)"><div class="cf-top"><div class="seg"><button type="button" id="m-ent" class="on" onclick="modo(\'ent\')">Entrada</button><button type="button" id="m-sai" class="sai" onclick="modo(\'sai\')">Saída</button></div><span class="cf-dt" id="c-data"></span></div><div id="c-func-box"><select id="c-func" onchange="listaCambio()" aria-label="Funcionário"></select></div><div class="cf-row" id="c-row"><div><label for="c-cli" id="c-cli-l">Cliente</label><input id="c-cli" placeholder="Nome"></div><div id="c-cot-box"><label for="c-cot">Taxa</label><input id="c-cot" inputmode="decimal" placeholder="5,20" oninput="calc()"></div><div><label for="c-usd">Dólar</label><input id="c-usd" inputmode="decimal" placeholder="100" oninput="calc()"></div></div><div class="cf-bot"><div class="cf-tot" id="c-total"></div><button class="btn" id="c-btn">Salvar lançamento</button></div></form><div class="card"><div class="h" id="c-titulo">Lançamentos</div><div id="c-lista"></div></div></section>'
