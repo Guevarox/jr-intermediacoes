@@ -1,7 +1,7 @@
-// JR Intermediações v52
+// JR Intermediações v53
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v52';
+const VERSION = 'v53';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -260,7 +260,7 @@ function render(){
  $('who').innerHTML=esc(D.me.nome)+(D.me.admin?' · admin':'')+'<br>'+(D.como?'':(D.me.id?'<a href="#" onclick="abrirSenha(false);return false">Trocar senha</a> · ':'')+'<a href="/logout">Sair</a>');
  if(D.me.trocar_senha&&!D.como&&$('sx').style.display!=='flex')abrirSenha(true);
  $('banner').style.display=D.como?'':'none';$('banner').innerHTML='Você está vendo como <b>'+esc(D.me.nome)+'</b><a href="/voltar">Voltar ao administrador</a>';
- var vis={saldos:1,cambio:pode('p_cambio'),hist:1,func:D.me.admin,busca:D.me.admin,reais:D.me.admin,fech:D.me.admin};
+ var vis={saldos:1,cambio:pode('p_cambio'),hist:1,func:D.me.admin,busca:1,reais:D.me.admin,fech:D.me.admin};
  var b=document.querySelectorAll('nav button');for(var i=0;i<b.length;i++)b[i].style.display=vis[b[i].dataset.t]?'':'none';
  document.querySelector('nav [data-t=hist]').textContent=todos()?'Por funcionário':'Meus lançamentos';
  var tu=0,tr=0,tc=0,tot=0;D.cambios.forEach(function(c){if(hoje(c.criado)){tu+=c.usd;tr+=c.reais;tc++}});D.funcionarios.forEach(function(f){tot+=f.saldo});
@@ -280,7 +280,7 @@ function render(){
  document.querySelector('nav [data-t=saldos]').textContent='Saldos'+(D.me.admin&&pend.length?' ('+pend.length+')':'');
   if(D.me.admin)extrato();$('r-disp').textContent=brl(D.reais_disp||0);$('c-disp').style.display=D.me.admin?'':'none';if(D.me.admin)$('c-disp').innerHTML='Reais disponíveis: <b class="'+((D.reais_disp||0)<0?'neg':'')+'">'+brl(D.reais_disp||0)+'</b>';
   pintaCot();
- hist();calc();listaCambio();if(D.me.admin&&$('q').value)buscar();
+ hist();calc();listaCambio();buscar();
 }
 function pintaCot(){var ct=COTX||D.cotacao;if(!ct)return;$('cot').style.display='';
  function q(nm,x,extra){if(!x)return '<span class="q"><span class="lb">'+nm+'</span><span class="r"><b>R$ …</b></span></span>';var pc=x.p;return '<span class="q"><span class="lb">'+nm+(extra||'')+'</span><span class="r"><b>R$ '+F4.format(x.v)+'</b>'+(pc!=null&&!isNaN(pc)?'<span class="'+(pc>=0?'up':'dn')+'">'+(pc>=0?'▲':'▼')+F2.format(Math.abs(pc))+'%</span>':'')+'</span></span>'}
@@ -302,18 +302,19 @@ function delR(id){if(confirm('Excluir este lançamento de reais?'))api('DELETE',
 function semAc(t){return String(t==null?'':t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 function marca(t,q){var s=String(t==null?'':t),n=semAc(s),i=q?n.indexOf(q):-1;if(i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function buscar(){
- if(!D.me||!D.me.admin)return;var raw=$('q').value.trim(),q=semAc(raw),qd=raw.replace(/[^0-9]/g,''),out=$('q-res');
+ if(!D.me)return;var adm=!!D.me.admin;var raw=$('q').value.trim(),q=semAc(raw),qd=raw.replace(/[^0-9]/g,''),out=$('q-res');
+ $('q').placeholder=adm?'Buscar por nome, chave ou valor':'Buscar por nome ou chave';$('q-info').textContent=adm?'Digite pelo menos 2 letras ou números. A busca vale para os lançamentos, as saídas e os reais desde o último fechamento.':'Digite pelo menos 2 letras. A busca procura pelo nome do cliente ou pela chave nos seus lançamentos desde o último fechamento.';
  if(q.length<2){out.innerHTML='';$('q-info').style.display='';return}
  $('q-info').style.display='none';
  function num(v){return [F2.format(v),String(v),String(Math.round(v))]}
  function bate(textos,nums){var t=semAc(textos.join(' '));if(t.indexOf(q)>=0)return true;if(qd.length>=2){for(var i=0;i<nums.length;i++){var ns=num(nums[i]);for(var k=0;k<ns.length;k++){if(ns[k].replace(/[^0-9]/g,'').indexOf(qd)>=0)return true}}}return false}
  var L=[];
- D.cambios.forEach(function(c){if(bate([c.cliente,c.chave,nomeF(c.funcionario_id)],[c.usd,c.reais,c.cotacao]))L.push({t:c.criado,k:'c',x:c})});
- D.entregas.forEach(function(e){if(bate(['saida','saída',e.obs,nomeF(e.funcionario_id)],[e.usd]))L.push({t:e.criado,k:'e',x:e})});
- (D.creditos||[]).forEach(function(r){if(bate(['reais',r.obs],[Math.abs(r.valor)]))L.push({t:r.criado,k:'r',x:r})});
+ D.cambios.forEach(function(c){if(adm?bate([c.cliente,c.chave,nomeF(c.funcionario_id)],[c.usd,c.reais,c.cotacao]):semAc([c.cliente,c.chave].join(' ')).indexOf(q)>=0)L.push({t:c.criado,k:'c',x:c})});
+ if(adm)D.entregas.forEach(function(e){if(bate(['saida','saída',e.obs,nomeF(e.funcionario_id)],[e.usd]))L.push({t:e.criado,k:'e',x:e})});
+ if(adm)(D.creditos||[]).forEach(function(r){if(bate(['reais',r.obs],[Math.abs(r.valor)]))L.push({t:r.criado,k:'r',x:r})});
  L.sort(function(a,b){return a.t<b.t?1:-1});
  var h='',tu=0,tr=0;L.slice(0,300).forEach(function(i){var x=i.x,d=new Date(i.t),dd=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>';
-  if(i.k==='c'){tu+=x.usd;tr+=x.reais;h+='<tr><td>'+dd+'</td><td class="nm">'+marca(x.cliente||'Sem nome',q)+(x.chave?'<span class="sm ch">'+marca(x.chave,q)+'</span>':'')+'<span class="sm">'+marca(nomeF(x.funcionario_id),q)+' · taxa '+F4.format(x.cotacao)+'</span></td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td></tr>'}
+  if(i.k==='c'){tu+=x.usd;tr+=x.reais;h+='<tr><td>'+dd+'</td><td class="nm">'+marca(x.cliente||'Sem nome',q)+(x.chave?'<span class="sm ch">'+marca(x.chave,q)+'</span>':'')+'<span class="sm">'+(adm?marca(nomeF(x.funcionario_id),q)+' · ':'')+'taxa '+F4.format(x.cotacao)+'</span></td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td></tr>'}
   else if(i.k==='e'){h+='<tr><td>'+dd+'</td><td class="nm ent">Saída'+(x.obs?'<span class="sm">'+marca(x.obs,q)+'</span>':'')+'<span class="sm">'+marca(nomeF(x.funcionario_id),q)+(x.status==='pendente'?' · aguardando':x.status==='recusada'?' · recusada':'')+'</span></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td></tr>'}
   else{h+='<tr><td>'+dd+'</td><td class="nm brl">'+(x.valor<0?'Reais retirados':'Reais colocados')+(x.obs?'<span class="sm">'+marca(x.obs,q)+'</span>':'')+'</td><td class="n"></td><td class="n brl">'+(x.valor<0?'−':'+')+F2.format(Math.abs(x.valor))+'</td></tr>'}});
  out.innerHTML=L.length?'<div class="muted" style="margin-bottom:6px">'+L.length+' resultado'+(L.length>1?'s':'')+(L.length>300?' (mostrando os 300 mais recentes)':'')+(tu?' · lançamentos: '+usd(tu)+' / '+brl(tr):'')+'</div><div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Dólar</th><th class="n">Reais</th></tr></thead><tbody>'+h+'</tbody></table></div>':'<div class="muted">Nada encontrado para "'+esc(raw)+'".</div>';
