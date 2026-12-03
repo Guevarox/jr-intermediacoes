@@ -1,7 +1,7 @@
-// JR Intermediações v53
+// JR Intermediações v54
 // Cloudflare Worker + D1 (binding: DB). Administrador principal: variável USER (padrão admin) e secret PASSWORD
 
-const VERSION = 'v53';
+const VERSION = 'v54';
 
 const SIGN = '<footer class="sign">JR Intermediações ' + VERSION + '</footer>';
 
@@ -314,9 +314,11 @@ function buscar(){
  if(adm)(D.creditos||[]).forEach(function(r){if(bate(['reais',r.obs],[Math.abs(r.valor)]))L.push({t:r.criado,k:'r',x:r})});
  L.sort(function(a,b){return a.t<b.t?1:-1});
  var h='',tu=0,tr=0;L.slice(0,300).forEach(function(i){var x=i.x,d=new Date(i.t),dd=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'<span class="sm">'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+'</span>';
-  if(i.k==='c'){tu+=x.usd;tr+=x.reais;h+='<tr><td>'+dd+'</td><td class="nm">'+marca(x.cliente||'Sem nome',q)+(x.chave?'<span class="sm ch">'+marca(x.chave,q)+'</span>':'')+'<span class="sm">'+(adm?marca(nomeF(x.funcionario_id),q)+' · ':'')+'taxa '+F4.format(x.cotacao)+'</span></td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td></tr>'}
+  if(i.k==='c'&&!adm){h+='<tr><td class="nm">'+marca(x.cliente||'Sem nome',q)+'</td><td class="nm">'+(x.chave?marca(x.chave,q):'<span class="muted">—</span>')+'</td></tr>'}
+  else if(i.k==='c'){tu+=x.usd;tr+=x.reais;h+='<tr><td>'+dd+'</td><td class="nm">'+marca(x.cliente||'Sem nome',q)+(x.chave?'<span class="sm ch">'+marca(x.chave,q)+'</span>':'')+'<span class="sm">'+(adm?marca(nomeF(x.funcionario_id),q)+' · ':'')+'taxa '+F4.format(x.cotacao)+'</span></td><td class="n">'+F2.format(x.usd)+'</td><td class="n">'+F2.format(x.reais)+'</td></tr>'}
   else if(i.k==='e'){h+='<tr><td>'+dd+'</td><td class="nm ent">Saída'+(x.obs?'<span class="sm">'+marca(x.obs,q)+'</span>':'')+'<span class="sm">'+marca(nomeF(x.funcionario_id),q)+(x.status==='pendente'?' · aguardando':x.status==='recusada'?' · recusada':'')+'</span></td><td class="n ent">−'+F2.format(x.usd)+'</td><td class="n"></td></tr>'}
   else{h+='<tr><td>'+dd+'</td><td class="nm brl">'+(x.valor<0?'Reais retirados':'Reais colocados')+(x.obs?'<span class="sm">'+marca(x.obs,q)+'</span>':'')+'</td><td class="n"></td><td class="n brl">'+(x.valor<0?'−':'+')+F2.format(Math.abs(x.valor))+'</td></tr>'}});
+ if(!adm){out.innerHTML=L.length?'<div class="muted" style="margin-bottom:6px">'+L.length+' resultado'+(L.length>1?'s':'')+'</div><div class="tw"><table class="tbl cp"><thead><tr><th>Nome</th><th>Chave</th></tr></thead><tbody>'+h+'</tbody></table></div>':'<div class="muted">Nada encontrado para "'+esc(raw)+'".</div>';return}
  out.innerHTML=L.length?'<div class="muted" style="margin-bottom:6px">'+L.length+' resultado'+(L.length>1?'s':'')+(L.length>300?' (mostrando os 300 mais recentes)':'')+(tu?' · lançamentos: '+usd(tu)+' / '+brl(tr):'')+'</div><div class="tw"><table class="tbl cp"><thead><tr><th>Data</th><th>Nome</th><th class="n">Dólar</th><th class="n">Reais</th></tr></thead><tbody>'+h+'</tbody></table></div>':'<div class="muted">Nada encontrado para "'+esc(raw)+'".</div>';
 }
 function verF(id){HF=id;hist()}
